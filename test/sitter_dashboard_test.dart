@@ -167,12 +167,53 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('E’lonlarni ochish'));
       expect(listings, 1);
+      await t.ensureVisible(find.text('Profil tafsilotlari'));
+      await t.tap(find.text('Profil tafsilotlari'));
+      await t.pumpAndSettle();
       expect(
         find.textContaining('TEST tasdiq shaxs tekshiruvi emas'),
         findsOneWidget,
       );
       expect(find.textContaining('TEST customer'), findsOneWidget);
       expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'empty dashboard shows one calm state without zero counters or empty lists',
+    (t) async {
+      final api = DashboardApi();
+      await t.pumpWidget(screen(api));
+      api.replies[0].complete({
+        ...dashboard(0),
+        'activePetCount': 0,
+        'activeBookingCount': 0,
+        'today': {'items': [], 'hasMore': false},
+        'upcoming': {'items': [], 'hasMore': false},
+      });
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('dashboardEmpty')), findsOneWidget);
+      expect(find.byKey(const ValueKey('dashboardPending')), findsNothing);
+      expect(find.textContaining('Nizo ko‘rilmoqda: 0'), findsNothing);
+      expect(find.text('Bugungi buyurtmalar'), findsNothing);
+      expect(find.text('Yaqin buyurtmalar'), findsNothing);
+      expect(find.text('Momiq balansi'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'upcoming accepted booking is visible even with zero active pets',
+    (t) async {
+      final api = DashboardApi();
+      await t.pumpWidget(screen(api));
+      api.replies[0].complete({
+        ...dashboard(0),
+        'activePetCount': 0,
+        'activeBookingCount': 0,
+      });
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('dashboardEmpty')), findsNothing);
+      expect(find.text('Yaqin buyurtmalar'), findsOneWidget);
+      expect(find.textContaining('TEST customer'), findsOneWidget);
+      expect(find.text('Bugungi buyurtmalar'), findsNothing);
     },
   );
 }

@@ -1,4 +1,5 @@
 import '../../support/support_page.dart';
+import '../../auth/presentation/registration_exit_action.dart';
 import 'pet_safety.dart';
 import '../../onboarding/data/profile_photo_source.dart';
 import 'customer_home_page.dart';
@@ -643,7 +644,7 @@ class _CustomerProfileFormState
   bool _picking = false;
   late final _photos = widget.photoSource ?? ProfilePhotoSource();
   Future<void> _photoPick() async {
-    if (!formForeground || _picking || _saving) return;
+    if (!formForeground || _picking || _saving || _leaving) return;
     setState(() => _picking = true);
     try {
       final source = await showOwnedSheet<ImageSource>(
@@ -696,6 +697,7 @@ class _CustomerProfileFormState
 
   Future<void> _save() async {
     if (!formForeground ||
+        _leaving ||
         _saving ||
         _picking ||
         !_form.currentState!.validate()) {
@@ -734,6 +736,8 @@ class _CustomerProfileFormState
     super.dispose();
   }
 
+  bool _leaving = false;
+
   @override
   Widget build(BuildContext context) => !formCurrent
       ? unavailableForm
@@ -741,11 +745,21 @@ class _CustomerProfileFormState
           title: widget.registration
               ? lt('Ro‘yxatdan o‘tish', 'Registration', 'Регистрация')
               : 'Profilni tahrirlash',
+          actions: widget.registration
+              ? [
+                  RegistrationExitAction(
+                    enabled: !_saving && !_picking,
+                    onBusyChanged: (value) {
+                      if (mounted) setState(() => _leaving = value);
+                    },
+                  ),
+                ]
+              : null,
           bottom: cButton(
             widget.registration
                 ? lt('Ro‘yxatdan o‘tish', 'Register', 'Зарегистрироваться')
                 : 'Saqlash',
-            _saving || _picking ? null : _save,
+            _saving || _picking || _leaving ? null : _save,
             id: widget.registration
                 ? 'registerCustomer'
                 : 'saveCustomerProfile',
@@ -768,7 +782,9 @@ class _CustomerProfileFormState
                   ),
                   TextButton.icon(
                     key: const ValueKey('pickCustomerProfilePhoto'),
-                    onPressed: _picking || _saving ? null : _photoPick,
+                    onPressed: _picking || _saving || _leaving
+                        ? null
+                        : _photoPick,
                     icon: const Icon(Icons.camera_alt_outlined),
                     label: Text(
                       widget.registration
@@ -783,7 +799,7 @@ class _CustomerProfileFormState
                   if (_photo != null)
                     TextButton(
                       key: const ValueKey('removeCustomerProfilePhoto'),
-                      onPressed: _picking || _saving
+                      onPressed: _picking || _saving || _leaving
                           ? null
                           : () => setState(() => _photo = null),
                       child: Text(
@@ -1072,9 +1088,16 @@ class _CustomerAddressFormState
         );
 }
 
+enum CustomerSettingsSection { all, language, notifications }
+
 class CustomerSettingsPage extends StatefulWidget {
-  const CustomerSettingsPage({super.key, required this.store});
+  const CustomerSettingsPage({
+    super.key,
+    required this.store,
+    this.section = CustomerSettingsSection.all,
+  });
   final CustomerStore store;
+  final CustomerSettingsSection section;
   @override
   State<CustomerSettingsPage> createState() => _CustomerSettingsPageState();
 }
@@ -1126,9 +1149,16 @@ class _CustomerSettingsPageState extends State<CustomerSettingsPage>
     listenable: Listenable.merge([AppLanguage.current, widget.store]),
     builder: (context, _) {
       final source = widget.store;
+      final showLanguage =
+          widget.section != CustomerSettingsSection.notifications;
+      final showNotifications =
+          widget.section != CustomerSettingsSection.language;
+      final pageTitle = widget.section == CustomerSettingsSection.notifications
+          ? 'Bildirishnomalar'
+          : 'Til';
       if (!_current(source)) {
         return CustomerPage(
-          title: 'Til',
+          title: pageTitle,
           children: [
             Text(
               lt(
@@ -1141,63 +1171,68 @@ class _CustomerSettingsPageState extends State<CustomerSettingsPage>
         );
       }
       return CustomerPage(
-        title: 'Til',
+        title: pageTitle,
         children: [
-          cText('Til', size: 20, bold: true),
-          const SizedBox(height: 12),
-          for (final l in [
-            ('uz', 'O‘zbekcha'),
-            ('ru', 'Русский'),
-            ('en', 'English'),
-          ])
-            cCard(
-              ListTile(
-                key: ValueKey('customerLanguage-${l.$1}'),
-                title: Text(l.$2),
-                trailing: Icon(
-                  AppLanguage.current.value == l.$1
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                  color: listingGold,
+          if (showLanguage) ...[
+            for (final l in [
+              ('uz', 'O‘zbekcha'),
+              ('ru', 'Русский'),
+              ('en', 'English'),
+            ])
+              cCard(
+                ListTile(
+                  key: ValueKey('customerLanguage-${l.$1}'),
+                  title: Text(l.$2),
+                  trailing: Icon(
+                    AppLanguage.current.value == l.$1
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: listingGold,
+                  ),
+                  onTap: source.busy
+                      ? null
+                      : () => _save(
+                          source,
+                          (d) => d['language'] = l.$1,
+                          language: l.$1,
+                        ),
                 ),
-                onTap: source.busy
-                    ? null
-                    : () => _save(
-                        source,
-                        (d) => d['language'] = l.$1,
-                        language: l.$1,
-                      ),
               ),
-            ),
+          ],
           if (source.busy) const LinearProgressIndicator(),
-          cText('Bildirishnomalar', size: 20, bold: true),
-          const SizedBox(height: 12),
-          for (final n in [
-            ('orders', 'Buyurtmalar'),
-            ('chat', 'Chatlar'),
-            ('video', 'Video hisobotlar'),
-          ])
-            cCard(
-              SwitchListTile(
-                key: ValueKey('customerNotice-${n.$1}'),
-                title: Text(ct(n.$2)),
-                value: source.notifications[n.$1] as bool,
-                onChanged: source.busy
-                    ? null
-                    : (v) => _save(
-                        source,
-                        (d) => (d['notifications'] as Map)[n.$1] = v,
-                      ),
+          if (showNotifications) ...[
+            if (showLanguage) ...[
+              const SizedBox(height: 12),
+              cText('Bildirishnomalar', size: 20, bold: true),
+              const SizedBox(height: 12),
+            ],
+            for (final n in [
+              ('orders', 'Buyurtmalar'),
+              ('chat', 'Chatlar'),
+              ('video', 'Video hisobotlar'),
+            ])
+              cCard(
+                SwitchListTile(
+                  key: ValueKey('customerNotice-${n.$1}'),
+                  title: Text(ct(n.$2)),
+                  value: source.notifications[n.$1] as bool,
+                  onChanged: source.busy
+                      ? null
+                      : (v) => _save(
+                          source,
+                          (d) => (d['notifications'] as Map)[n.$1] = v,
+                        ),
+                ),
               ),
+            cText(
+              lt(
+                'Bu sozlamalar kelajakdagi push xabarlari uchun saqlanadi. Hozir telefoningizga push yuborilmaydi. Ilova ichidagi buyurtma, chat, parvarish va to‘lov xabarlari tarixi bu tugmalar bilan o‘chmaydi.',
+                'These preferences are saved for future push notifications. No push is sent to your phone yet. These switches do not remove booking, chat, care or payment notices from the in-app history.',
+                'Эти настройки сохраняются для будущих push-уведомлений. Сейчас push на телефон не отправляются. Эти переключатели не удаляют уведомления о заказах, чате, уходе и платежах из истории в приложении.',
+              ),
+              size: 12,
             ),
-          cText(
-            lt(
-              'Bu sozlamalar kelajakdagi push xabarlari uchun saqlanadi. Hozir telefoningizga push yuborilmaydi. Ilova ichidagi buyurtma, chat, parvarish va to‘lov xabarlari tarixi bu tugmalar bilan o‘chmaydi.',
-              'These preferences are saved for future push notifications. No push is sent to your phone yet. These switches do not remove booking, chat, care or payment notices from the in-app history.',
-              'Эти настройки сохраняются для будущих push-уведомлений. Сейчас push на телефон не отправляются. Эти переключатели не удаляют уведомления о заказах, чате, уходе и платежах из истории в приложении.',
-            ),
-            size: 12,
-          ),
+          ],
         ],
       );
     },

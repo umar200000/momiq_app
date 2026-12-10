@@ -18,6 +18,7 @@ void main() {
         'housing': 'house',
         'listings': [],
         '_revision': 4,
+        'sitterApplication': {'status': 'approved'},
       };
       var fail = false;
       var failureStatus = 500;
@@ -63,6 +64,7 @@ void main() {
           }
           saved = {
             ...body,
+            'sitterApplication': {'status': 'approved'},
             '_revision': (body['_revision'] as int) + 1,
             'moderation': {
               'homeVisit': {

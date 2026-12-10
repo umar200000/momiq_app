@@ -3,6 +3,8 @@ import '../../../customer/data/customer_api.dart';
 import '../../../bookings/presentation/bookings_page.dart';
 import '../../../listings/presentation/listing_style.dart' show lt;
 import '../../../../core/localization/app_language.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/animal_art.dart';
 
 class SitterDashboard extends StatefulWidget {
   const SitterDashboard({
@@ -91,14 +93,40 @@ class _SitterDashboardState extends State<SitterDashboard>
   }
 
   Widget _card(List<Widget> children) => Card(
-    margin: const EdgeInsets.only(bottom: 12),
+    margin: const EdgeInsets.only(bottom: 20),
+    elevation: 0,
+    color: const Color(0xFFFFF8EF),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: children,
       ),
     ),
+  );
+  Widget _heading(String title, IconData icon) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Row(
+      children: [
+        Icon(icon, size: 22, color: AppColors.brown),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: AppColors.chocolate,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+  Widget _note(String value) => Text(
+    value,
+    style: const TextStyle(fontSize: 13, height: 1.55, color: AppColors.brown),
   );
   String _state(String value) => switch (value) {
     'draft' => lt('Qoralama', 'Draft', 'Черновик'),
@@ -121,7 +149,7 @@ class _SitterDashboardState extends State<SitterDashboard>
   }
 
   Widget _bookings(String title, Map<String, dynamic> section) => _card([
-    Text(title, style: Theme.of(context).textTheme.titleMedium),
+    _heading(title, Icons.event_note_outlined),
     if ((section['items'] as List).isEmpty)
       Text(
         lt(
@@ -191,41 +219,108 @@ class _SitterDashboardState extends State<SitterDashboard>
               ),
           ]),
         if (data != null) ...[
-          Text(
-            '${lt('Yangilangan', 'Updated', 'Обновлено')}: ${bookingTime(data['asOf'])}',
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
+          if (data['pendingCount'] == 0 &&
+              data['activePetCount'] == 0 &&
+              data['activeBookingCount'] == 0 &&
+              data['disputedCount'] == 0 &&
+              (data['today']['items'] as List).isEmpty &&
+              (data['upcoming']['items'] as List).isEmpty)
+            _card([
+              const Center(child: AnimalArt(index: 1, size: 96)),
+              const SizedBox(height: 16),
+              Center(
+                child: Text(
+                  lt(
+                    'Hozircha buyurtma yo‘q',
+                    'No bookings yet',
+                    'Заказов пока нет',
+                  ),
+                  key: const ValueKey('dashboardEmpty'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.chocolate,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Center(
+                child: _note(
+                  lt(
+                    'Yangi buyurtma kelganda shu yerda ko‘rinadi.',
+                    'New bookings will appear here.',
+                    'Новые заказы появятся здесь.',
+                  ),
+                ),
+              ),
+            ]),
+          if ((data['pendingCount'] as num) > 0 ||
+              (data['activePetCount'] as num) > 0 ||
+              (data['disputedCount'] as num) > 0)
+            _card([
+              _heading(
+                lt('E’tiboringiz kerak', 'At a glance', 'Обратите внимание'),
+                Icons.notifications_active_outlined,
+              ),
+              if ((data['pendingCount'] as num) > 0)
+                Text(
+                  '${lt('Yangi so‘rovlar', 'New requests', 'Новые запросы')}: ${data['pendingCount']}',
+                  key: const ValueKey('dashboardPending'),
+                ),
+              if ((data['activePetCount'] as num) > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 12),
+                  child: Text(
+                    '${lt('Faol parvarishdagi hayvonlar', 'Pets in active care', 'Питомцы на передержке')}: ${data['activePetCount']}',
+                  ),
+                ),
+              if ((data['disputedCount'] as num) > 0)
+                Text(
+                  '${lt('Nizo ko‘rilmoqda', 'Under review', 'Спор рассматривается')}: ${data['disputedCount']}',
+                ),
+              TextButton(
+                onPressed: widget.onOrders,
+                child: Text(
+                  lt('Buyurtmalarni ochish', 'Open bookings', 'Открыть заказы'),
+                ),
+              ),
+            ]),
+          if ((data['today']['items'] as List).isNotEmpty)
+            _bookings(
+              lt('Bugungi buyurtmalar', 'Today’s bookings', 'Заказы сегодня'),
+              Map<String, dynamic>.from(data['today']),
+            ),
+          if ((data['upcoming']['items'] as List).isNotEmpty)
+            _bookings(
+              lt('Yaqin buyurtmalar', 'Upcoming bookings', 'Ближайшие заказы'),
+              Map<String, dynamic>.from(data['upcoming']),
+            ),
           _card([
-            Text(
-              '${lt('Yangi so‘rovlar', 'New requests', 'Новые запросы')}: ${data['pendingCount']}',
-              key: const ValueKey('dashboardPending'),
+            _heading(
+              lt('Momiq balansi', 'Momiq balance', 'Баланс Momiq'),
+              Icons.account_balance_wallet_outlined,
             ),
             Text(
-              '${lt('Faol parvarishdagi hayvonlar', 'Pets in active care', 'Питомцы на передержке')}: ${data['activePetCount']}',
-            ),
-            Text(
-              '${lt('Nizo ko‘rilmoqda', 'Under review', 'Спор рассматривается')}: ${data['disputedCount']}',
-            ),
-            TextButton(
-              onPressed: widget.onOrders,
-              child: Text(
-                lt('Buyurtmalarni ochish', 'Open bookings', 'Открыть заказы'),
+              bookingMoney(data['balanceMinor']),
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                color: AppColors.chocolate,
               ),
             ),
-          ]),
-          _card([
-            Text(
-              '${lt('Momiq balansi', 'Momiq balance', 'Баланс Momiq')}: ${bookingMoney(data['balanceMinor'])}',
-            ),
+            const SizedBox(height: 10),
             if (data['balanceEligible'] != true)
-              Text(
+              _note(
                 lt(
-                  'Balans 15 000 so‘mdan kam. Yangi mijozlar olish uchun to‘ldiring; mavjud buyurtmalar davom etadi.',
+                  'Yangi mijozlar uchun kamida 15 000 so‘m kerak; mavjud buyurtmalar davom etadi.',
                   'Balance is below 15,000 UZS. Top up to receive new clients; existing bookings continue.',
                   'Баланс ниже 15 000 сум. Пополните для новых клиентов; текущие заказы продолжаются.',
                 ),
               ),
-            TextButton(
+            const SizedBox(height: 16),
+            OutlinedButton(
               onPressed: () async {
                 await widget.onWallet();
                 if (mounted) await _reload();
@@ -236,13 +331,9 @@ class _SitterDashboardState extends State<SitterDashboard>
             ),
           ]),
           _card([
-            Text(
-              lt(
-                'Profil va e’lonlar',
-                'Profile and services',
-                'Профиль и объявления',
-              ),
-              style: Theme.of(context).textTheme.titleMedium,
+            _heading(
+              lt('E’lonlaringiz', 'Your services', 'Ваши объявления'),
+              Icons.storefront_outlined,
             ),
             if (data['profilePresent'] != true)
               Text(
@@ -261,25 +352,66 @@ class _SitterDashboardState extends State<SitterDashboard>
                 ),
               ),
             for (final item in data['listings'] as List) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Text(
-                '${bookingServiceLabel(item['service'])}: ${_state(item['status'])}${item['testOnly'] == true ? ' · TEST' : ''}',
+                bookingServiceLabel(item['service']),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              if ((item['reason'] as String).isNotEmpty) Text(item['reason']),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.yellow.withValues(alpha: .45),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  _state(item['status']),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              if ((item['reason'] as String).isNotEmpty &&
+                  item['testOnly'] != true)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _note(item['reason']),
+                ),
               if ((item['missing'] as List).isNotEmpty)
                 Text(
                   '${lt('Profilning to‘ldirilmagan maydonlari', 'Incomplete profile fields', 'Незаполненные поля профиля')}: ${(item['missing'] as List).length}',
                 ),
             ],
-            Text(
-              lt(
-                'Shaxs tekshiruvi yakunlanmagan. TEST tasdiq shaxs tekshiruvi emas.',
-                'Identity verification is incomplete. TEST approval is not identity verification.',
-                'Проверка личности не завершена. Одобрение TEST не является проверкой личности.',
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: widget.onListings,
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              label: Text(
+                lt('E’lonlarni ochish', 'Open services', 'Открыть объявления'),
               ),
             ),
-            Wrap(
+            const Divider(height: 24),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              shape: const Border(),
+              collapsedShape: const Border(),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              title: Text(
+                lt('Profil tafsilotlari', 'Profile details', 'Данные профиля'),
+                style: const TextStyle(fontSize: 14),
+              ),
               children: [
+                _note(
+                  lt(
+                    'Shaxs tekshiruvi yakunlanmagan. TEST tasdiq shaxs tekshiruvi emas.',
+                    'Identity verification is incomplete. TEST approval is not identity verification.',
+                    'Проверка личности не завершена. Одобрение TEST не является проверкой личности.',
+                  ),
+                ),
                 TextButton(
                   onPressed: () async {
                     await widget.onProfile();
@@ -287,32 +419,20 @@ class _SitterDashboardState extends State<SitterDashboard>
                   },
                   child: Text(
                     lt(
-                      'Profilni to‘ldirish',
-                      'Complete profile',
-                      'Заполнить профиль',
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: widget.onListings,
-                  child: Text(
-                    lt(
-                      'E’lonlarni ochish',
-                      'Open services',
-                      'Открыть объявления',
+                      'Profilni tahrirlash',
+                      'Edit profile',
+                      'Редактировать профиль',
                     ),
                   ),
                 ),
               ],
             ),
           ]),
-          _bookings(
-            lt('Bugungi buyurtmalar', 'Today’s bookings', 'Заказы сегодня'),
-            Map<String, dynamic>.from(data['today']),
-          ),
-          _bookings(
-            lt('Yaqin buyurtmalar', 'Upcoming bookings', 'Ближайшие заказы'),
-            Map<String, dynamic>.from(data['upcoming']),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _note(
+              '${lt('Yangilangan', 'Updated', 'Обновлено')}: ${bookingTime(data['asOf'])}',
+            ),
           ),
         ],
       ],

@@ -13,9 +13,10 @@ import '../../../core/config/app_environment.dart';
 import '../../../core/storage/session_vault.dart';
 
 class CustomerApiException implements Exception {
-  CustomerApiException(this.message, [this.status]);
+  CustomerApiException(this.message, [this.status, this.rejectedAction]);
   final String message;
   final int? status;
+  final Map<String, dynamic>? rejectedAction;
   @override
   String toString() => message;
 }
@@ -37,6 +38,8 @@ class CustomerApi {
   static CustomerApi? active;
   static final _sessionVersion = ValueNotifier<int>(0);
   static ValueListenable<int> get sessionChanges => _sessionVersion;
+  static final _revokedSession = ValueNotifier<int>(-1);
+  static ValueListenable<int> get revokedSessions => _revokedSession;
   static int get sessionVersion => _sessionVersion.value;
   static set sessionVersion(int value) => _sessionVersion.value = value;
   // Credentials/cache cleanup cannot race a still-running platform write.
@@ -431,14 +434,18 @@ class CustomerApi {
   ]) => _http(method, path, body, 'application/json', (response) async {
     if (response.statusCode >= 400) {
       var message = 'Server xatosi';
+      Map<String, dynamic>? rejectedAction;
       try {
         final body = await _boundedBytes(response, 64 * 1024);
         final error = jsonDecode(utf8.decode(body));
         if (error is Map && error['error'] is String) message = error['error'];
+        if (error is Map && error['rejectedAction'] is Map<String, dynamic>) {
+          rejectedAction = error['rejectedAction'];
+        }
       } on FormatException {
         // An oversized or invalid error body must not hide a 401 or 429.
       }
-      throw CustomerApiException(message, response.statusCode);
+      throw CustomerApiException(message, response.statusCode, rejectedAction);
     }
     int? limit;
     if (path == '/health') {
@@ -547,6 +554,19 @@ class CustomerApi {
       }
       final response = await req.close().timeout(const Duration(seconds: 15));
       if (response.statusCode >= 400) failureStatus = response.statusCode;
+      // Only authentication rejection invalidates a login. A resource-level
+      // 403 (for example another participant's attachment) must keep it intact.
+      if ((response.statusCode == 401 ||
+              (response.statusCode == 403 && path == '/me')) &&
+          token.isNotEmpty &&
+          identical(active, this) &&
+          version == sessionVersion) {
+        try {
+          await clearLocal();
+        } finally {
+          _revokedSession.value = sessionVersion;
+        }
+      }
       if (response.statusCode >= 300 && response.statusCode < 400) {
         throw CustomerApiException(
           'Server manzili kutilmaganda o‘zgardi.',

@@ -77,7 +77,8 @@ Future<void> logoutDialog(WidgetTester t, {bool all = false}) async {
     300,
     scrollable: find.byType(Scrollable).first,
   );
-  await t.ensureVisible(action);
+  await Scrollable.ensureVisible(t.element(action), alignment: .5);
+  await t.pumpAndSettle();
   await t.tap(action);
   await t.pumpAndSettle();
 }
@@ -104,6 +105,36 @@ void main() {
     CustomerApi.active = null;
     AppLanguage.current.value = 'uz';
   });
+
+  for (final fail in [false, true]) {
+    testWidgets(
+      'home distinguishes an empty catalog from failed loading: fail=$fail',
+      (t) async {
+        final feed = FakeFeed()
+          ..pending = (Completer<List<CJson>>()..complete([]))
+          ..fail = fail;
+        final store = await homeStore(HomeApi(), feed: feed);
+        await openHome(t, store);
+        const empty =
+            'Hozircha xizmatga tayyor enagalar yo‘q. Keyinroq qayta tekshiring.';
+        if (!fail) {
+          await t.scrollUntilVisible(
+            find.text(empty),
+            250,
+            scrollable: find.byType(Scrollable).first,
+          );
+        }
+        expect(find.text(empty), fail ? findsNothing : findsOneWidget);
+        if (fail) {
+          expect(
+            find.text('Ma’lumotlar yuklanmadi. Qayta urinib ko‘ring.'),
+            findsOneWidget,
+          );
+        }
+        expect(t.takeException(), isNull);
+      },
+    );
+  }
 
   for (final before in [false, true]) {
     testWidgets('home masks an expired account, before mount=$before', (

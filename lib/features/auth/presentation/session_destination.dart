@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../core/widgets/owned_dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../customer/data/customer_api.dart';
@@ -53,9 +54,30 @@ Future<Widget> restoreDestination() async {
     if (!current()) return retry;
     return accountDestination(account, customer: customer);
   } on CustomerApiException catch (e) {
-    if (!current()) return retry;
+    if (!current()) {
+      // The shared transport can already have invalidated this exact login.
+      if (CustomerApi.active == null &&
+          CustomerApi.revokedSessions.value == CustomerApi.sessionVersion &&
+          CustomerApi.sessionVersion == version + 1) {
+        return const RoleSelectionPage();
+      }
+      return retry;
+    }
     if (e.status == 401 || e.status == 403) {
-      await CustomerApi.clearLocal();
+      try {
+        await CustomerApi.clearLocal();
+      } catch (_) {
+        // Startup must still resolve to a usable page if the vault cannot be
+        // cleared. Do not present a clean login while cleanup is incomplete.
+        if (CustomerApi.active == null &&
+            CustomerApi.sessionVersion == version + 1) {
+          return const SessionRecoveryPage(
+            environmentMismatch: false,
+            signOutIncomplete: true,
+          );
+        }
+        return retry;
+      }
       return const RoleSelectionPage();
     }
     // A network problem must not erase a valid saved login.
@@ -81,96 +103,153 @@ Future<Widget> restoreDestination() async {
 }
 
 class SessionRecoveryPage extends StatefulWidget {
-  const SessionRecoveryPage({super.key, required this.environmentMismatch});
+  const SessionRecoveryPage({
+    super.key,
+    required this.environmentMismatch,
+    this.signOutIncomplete = false,
+  });
   final bool environmentMismatch;
+  final bool signOutIncomplete;
   @override
   State<SessionRecoveryPage> createState() => _SessionRecoveryPageState();
 }
 
-class _SessionRecoveryPageState extends State<SessionRecoveryPage> {
+class _SessionRecoveryPageState extends State<SessionRecoveryPage>
+    with OwnedDialogs<SessionRecoveryPage> {
+  CustomerApi? _api = CustomerApi.active;
+  int _version = CustomerApi.sessionVersion;
+  bool get _ownsSession =>
+      _version == CustomerApi.sessionVersion &&
+      identical(_api, CustomerApi.active);
+  bool get _foreground => mounted && ModalRoute.of(context)?.isCurrent == true;
+  bool _clearedByThisAttempt(int version) =>
+      CustomerApi.active == null && CustomerApi.sessionVersion == version + 1;
+  void _adoptClearedSession(int version) {
+    if (_clearedByThisAttempt(version)) {
+      _api = null;
+      _version = CustomerApi.sessionVersion;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    CustomerApi.sessionChanges.addListener(_sessionChanged);
+  }
+
+  void _sessionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    CustomerApi.sessionChanges.removeListener(_sessionChanged);
+    super.dispose();
+  }
+
   bool _busy = false;
   String? _error;
 
   Future<void> _retry() async {
-    if (_busy) return;
+    if (_busy || !_ownsSession || !_foreground) return;
+    final version = _version;
+    final originalApi = _api;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final destination = await restoreDestination();
-      if (!mounted) return;
-      await Navigator.of(
+      final sameSession =
+          CustomerApi.sessionVersion == version &&
+          (originalApi == null || identical(originalApi, CustomerApi.active));
+      final cleared =
+          _clearedByThisAttempt(version) &&
+          (destination is RoleSelectionPage ||
+              destination is SessionRecoveryPage &&
+                  destination.signOutIncomplete);
+      if (!sameSession && !cleared) return;
+      // Restoring this page's own vault may populate a previously null API.
+      // Keep retry usable if another route covered us during that read.
+      if (sameSession) _api = CustomerApi.active;
+      if (cleared) _adoptClearedSession(version);
+      if (!mounted || !_foreground) return;
+      Navigator.of(
         context,
       ).pushReplacement(MaterialPageRoute<void>(builder: (_) => destination));
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = lt(
+      if (_foreground && _ownsSession) {
+        setState(
+          () => _error = lt(
             'Sessiya ochilmadi. Qayta urining.',
             'Could not open session. Retry.',
             'Не удалось открыть сессию. Повторите.',
-          );
-        });
+          ),
+        );
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _clear() async {
-    if (_busy) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(
-          lt(
-            'Mahalliy ma’lumotlar o‘chirilsinmi?',
-            'Delete local data?',
-            'Удалить локальные данные?',
-          ),
-        ),
-        content: Text(
-          lt(
-            'Ushbu qurilmadagi sessiya va yuborilmagan chek, xabar, bron hamda video qoralamalari o‘chadi. Serverdagi hisob, buyurtmalar va balans saqlanadi.',
-            'The session and unsent receipt, message, booking and video drafts on this device will be deleted. Your server account, bookings and balance remain.',
-            'Сессия и неотправленные черновики чеков, сообщений, заказов и видео на этом устройстве будут удалены. Аккаунт, заказы и баланс на сервере сохранятся.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(lt('Bekor qilish', 'Cancel', 'Отмена')),
-          ),
-          TextButton(
-            key: const ValueKey('confirmClearSession'),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              lt(
-                'O‘chirish va qayta kirish',
-                'Delete and sign in',
-                'Удалить и войти',
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (_busy || !_ownsSession || !_foreground) return;
+    final version = _version;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      final confirmed = await showOwnedDialog<bool>(
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            lt(
+              'Mahalliy ma’lumotlar o‘chirilsinmi?',
+              'Delete local data?',
+              'Удалить локальные данные?',
+            ),
+          ),
+          content: Text(
+            lt(
+              'Ushbu qurilmadagi sessiya va yuborilmagan chek, xabar, bron hamda video qoralamalari o‘chadi. Serverdagi hisob, buyurtmalar va balans saqlanadi.',
+              'The session and unsent receipt, message, booking and video drafts on this device will be deleted. Your server account, bookings and balance remain.',
+              'Сессия и неотправленные черновики чеков, сообщений, заказов и видео на этом устройстве будут удалены. Аккаунт, заказы и баланс на сервере сохранятся.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(lt('Bekor qilish', 'Cancel', 'Отмена')),
+            ),
+            TextButton(
+              key: const ValueKey('confirmClearSession'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(
+                lt(
+                  'O‘chirish va qayta kirish',
+                  'Delete and sign in',
+                  'Удалить и войти',
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !_foreground || !_ownsSession) return;
       await CustomerApi.clearLocal();
-      if (!mounted) return;
-      await Navigator.of(context).pushReplacement(
+      if (!_clearedByThisAttempt(version)) return;
+      _adoptClearedSession(version);
+      if (!mounted || !_foreground) return;
+      Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: (_) => const RoleSelectionPage()),
       );
     } catch (_) {
-      if (mounted) {
+      // A failed platform cleanup still invalidated our old session. Keep the
+      // retry usable only if no new login has replaced that cleared session.
+      _adoptClearedSession(version);
+      if (_foreground && _ownsSession) {
         setState(() {
-          _busy = false;
           _error = lt(
             'Tozalash tugamadi. Qayta urining.',
             'Cleanup did not finish. Retry.',
@@ -178,6 +257,8 @@ class _SessionRecoveryPageState extends State<SessionRecoveryPage> {
           );
         });
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -198,6 +279,12 @@ class _SessionRecoveryPageState extends State<SessionRecoveryPage> {
                   'This build does not match your saved session environment. Open the build for the environment you used before. Your session and drafts have been preserved and were not sent to another server.',
                   'Эта сборка не соответствует среде сохранённой сессии. Откройте сборку для прежней среды. Сессия и черновики сохранены и не отправлены на другой сервер.',
                 )
+              : widget.signOutIncomplete
+              ? lt(
+                  'Chiqish tugamadi: qurilmadagi ayrim ma’lumotlar tozalanmadi. Quyidagi tugma orqali tozalashni qayta urinib ko‘ring. Serverdagi hisob o‘chirilmaydi.',
+                  'Sign-out is incomplete: some device data could not be cleared. Retry local cleanup below. Your server account will not be deleted.',
+                  'Выход не завершён: часть данных устройства не удалось удалить. Повторите локальную очистку ниже. Аккаунт на сервере не удаляется.',
+                )
               : lt(
                   'Saqlangan sessiya ochilmadi. Qurilmani qulfdan chiqarib, qayta urining. Qoralamalarni tozalash so‘ralmadi.',
                   'Could not open the saved session. Unlock the device and retry. Draft cleanup was not requested.',
@@ -205,13 +292,14 @@ class _SessionRecoveryPageState extends State<SessionRecoveryPage> {
                 ),
         ),
         if (_error != null) Text(_error!),
-        FilledButton(
-          onPressed: _busy ? null : _retry,
-          child: Text(lt('Qayta urinish', 'Retry', 'Повторить')),
-        ),
+        if (!widget.signOutIncomplete)
+          FilledButton(
+            onPressed: _busy || !_ownsSession ? null : _retry,
+            child: Text(lt('Qayta urinish', 'Retry', 'Повторить')),
+          ),
         TextButton(
           key: const ValueKey('clearSavedSession'),
-          onPressed: _busy ? null : _clear,
+          onPressed: _busy || !_ownsSession ? null : _clear,
           child: Text(
             lt(
               'Mahalliy sessiyani tozalash',

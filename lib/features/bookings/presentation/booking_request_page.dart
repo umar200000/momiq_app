@@ -1,5 +1,6 @@
 import 'booking_source_boundary.dart';
 import 'booking_draft_recovery.dart';
+import '../../../core/widgets/accessible_time_picker.dart';
 import 'dart:convert';
 import '../../../core/localization/app_language.dart';
 import 'package:flutter/material.dart';
@@ -153,13 +154,32 @@ class _BookingRequestPageState extends State<_BookingRequestPage>
     );
     if (day == null || !live) return;
     final time = await showOwnedDialog<TimeOfDay>(
-      builder: (context) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: TimePickerDialog(
-          initialTime: TimeOfDay(hour: old.hour, minute: old.minute),
-          helpText: lt('Toshkent vaqti', 'Tashkent time', 'Время Ташкента'),
-        ),
-      ),
+      builder: (context) => MediaQuery.textScalerOf(context).scale(16) > 24
+          ? AccessibleTimePicker(
+              initialTime: TimeOfDay(hour: old.hour, minute: old.minute),
+              helpText: lt('Toshkent vaqti', 'Tashkent time', 'Время Ташкента'),
+            )
+          : Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  alwaysUse24HourFormat: true,
+                  viewInsets: EdgeInsets.zero,
+                ),
+                child: SingleChildScrollView(
+                  child: TimePickerDialog(
+                    initialTime: TimeOfDay(hour: old.hour, minute: old.minute),
+                    helpText: lt(
+                      'Toshkent vaqti',
+                      'Tashkent time',
+                      'Время Ташкента',
+                    ),
+                  ),
+                ),
+              ),
+            ),
     );
     if (time == null || !live) return;
     final value = DateTime.utc(

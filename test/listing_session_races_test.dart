@@ -22,7 +22,12 @@ class DelayedListingApi extends CustomerApi {
       writes++;
       await writeGate?.future;
     }
-    return {'housing': housing, 'listings': [], '_revision': 1};
+    return {
+      'housing': housing,
+      'listings': [],
+      'sitterApplication': {'status': 'approved'},
+      '_revision': 1,
+    };
   }
 }
 

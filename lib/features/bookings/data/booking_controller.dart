@@ -26,6 +26,7 @@ class BookingController extends ChangeNotifier {
   bool _disposed = false;
   bool loading = false, sending = false, ready = false;
   bool invalidDraft = false;
+  bool actionRejected = false;
   BookingJson? booking, pending;
   Object? error;
   bool get live => !_disposed && _session == CustomerApi.sessionVersion;
@@ -41,6 +42,7 @@ class BookingController extends ChangeNotifier {
     if (!live || loading || sending) return;
     loading = true;
     error = null;
+    actionRejected = false;
     changed();
     try {
       if (!ready) {
@@ -76,6 +78,8 @@ class BookingController extends ChangeNotifier {
     }
     sending = true;
     error = null;
+    actionRejected = false;
+    final freshAttempt = pending == null;
     changed();
     try {
       if (pending == null) {
@@ -107,6 +111,25 @@ class BookingController extends ChangeNotifier {
       pending = null;
       return true;
     } catch (e) {
+      if (live &&
+          freshAttempt &&
+          e is CustomerApiException &&
+          e.status != null &&
+          e.status! >= 400 &&
+          e.status! < 500 &&
+          e.rejectedAction?['bookingId'] == id &&
+          e.rejectedAction?['action'] == pending?['action'] &&
+          e.rejectedAction?['requestId'] == pending?['body']?['requestId'] &&
+          pending != null) {
+        try {
+          await storage.clear();
+          check();
+          pending = null;
+          actionRejected = true;
+        } catch (_) {
+          // Storage failure must retain the original command for recovery.
+        }
+      }
       if (live) error = e;
       return false;
     } finally {

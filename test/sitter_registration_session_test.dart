@@ -11,7 +11,8 @@ import 'package:momiq_app/features/onboarding/presentation/pages/sitter_registra
 
 class RegistrationApi extends CustomerApi {
   RegistrationApi(String user) : super('test-$user', user);
-  Completer<void>? readGate, writeGate;
+  Completer<void>? readGate, writeGate, listingReadGate;
+  String listingHousing = 'apartment';
   int profileWrites = 0, listingWrites = 0;
   bool failHousing = false, failProfileRead = false;
   Map<String, dynamic>? received;
@@ -46,7 +47,8 @@ class RegistrationApi extends CustomerApi {
         listingWrites++;
         if (failHousing) throw CustomerApiException('TEST unavailable', 503);
       }
-      return {'housing': 'apartment', 'listings': [], '_revision': 0};
+      if (method == 'GET') await listingReadGate?.future;
+      return {'housing': listingHousing, 'listings': [], '_revision': 0};
     }
     if (method == 'GET') {
       await readGate?.future;
@@ -87,6 +89,41 @@ void main() {
     await tester.tap(button);
     await tester.pump();
   }
+
+  testWidgets('saved profile housing wins over a late stale listing cache', (
+    tester,
+  ) async {
+    final api = RegistrationApi('same')
+      ..listingHousing = 'house'
+      ..listingReadGate = Completer<void>();
+    await open(tester, api);
+    final years = find.byKey(const ValueKey('experienceYears'));
+    await tester.ensureVisible(years);
+    expect(tester.widget<TextField>(years).controller!.text, '3');
+    api.listingReadGate!.complete();
+    await tester.pumpAndSettle();
+    await submit(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.received!['sitterProfile']['housing'], 'apartment');
+    expect(api.received!['sitterProfile']['years'], 3);
+    expect(api.listingWrites, 0);
+  });
+
+  testWidgets('late profile load preserves a typed experience draft', (
+    tester,
+  ) async {
+    final api = RegistrationApi('same')..readGate = Completer<void>();
+    await open(tester, api);
+    final years = find.byKey(const ValueKey('experienceYears'));
+    await tester.ensureVisible(years);
+    await tester.enterText(years, '7');
+    api.readGate!.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(years).controller!.text, '7');
+    await submit(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.received!['sitterProfile']['years'], 7);
+  });
 
   testWidgets('retry loads the saved revision and preserves typed fields', (
     tester,
@@ -139,32 +176,19 @@ void main() {
   }
 
   testWidgets(
-    'retry after housing failure uses the saved profile revision and retains calendar',
+    'registration saves profile without writing unapproved listings',
     (tester) async {
       final api = RegistrationApi('same')..failHousing = true;
       await open(tester, api);
       await submit(tester);
-      await tester.pumpAndSettle();
-      expect(api.profileWrites, 1);
-      expect(api.received!['_revision'], 8);
-      expect(find.byType(SitterRegistrationPage), findsOneWidget);
-      api.failHousing = false;
-      await submit(tester);
-      // The destination has ongoing visual animation; verify the completed
-      // navigation without waiting for every frame source to become idle.
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(api.profileWrites, 2);
-      expect(api.received!['_revision'], 9);
+      expect(api.profileWrites, 1);
+      expect(api.listingWrites, 0);
       expect(api.received!['sitterProfile']['closedDates'], ['2026-11-02']);
       expect(api.received!['sitterProfile']['schedule']['start'], 540);
       expect(find.byType(SitterHomePage), findsOneWidget);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('mock.profile.first'), isNull);
-      expect(
-        jsonDecode(prefs.getString('momiq.api.account')!)['_revision'],
-        10,
-      );
+      expect(find.text('Admin tasdig‘i kutilmoqda'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

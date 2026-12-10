@@ -1,4 +1,5 @@
 import '../../media/presentation/private_api_image.dart';
+import '../../../core/widgets/section_surface.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -154,39 +155,69 @@ class _ConversationInboxState extends State<_BoundConversationInbox>
           ),
         ],
       ),
+      const SizedBox(height: 12),
       if (_busy && _items.isEmpty) const LinearProgressIndicator(),
       if (_failed) Text(chatFailure()),
       if (!_busy && !_failed && _items.isEmpty)
-        Text(
-          lt(
-            'Hozircha suhbatlar yo‘q',
-            'No conversations yet',
-            'Переписок пока нет',
+        SectionSurface(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Text(
+              lt(
+                'Hozircha suhbatlar yo‘q',
+                'No conversations yet',
+                'Переписок пока нет',
+              ),
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       for (final item in _items)
-        ListTile(
-          key: ValueKey('conversation-${item['id']}'),
-          title: Text(item['peerName'] as String),
-          subtitle: Text(
-            '${chatService(item['service'])}\n${item['lastMessage']?['text'] ?? ''}',
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
+        SectionSurface(
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            key: ValueKey('conversation-${item['id']}'),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 12,
+            ),
+            title: Text(
+              item['peerName'] as String,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 6),
+                Text(
+                  chatService(item['service']),
+                  style: const TextStyle(fontSize: 12),
+                ),
+                if (item['lastMessage'] != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    item['lastMessage']?['text'] ?? '',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ],
+            ),
+            trailing: item['unreadCount'] > 0
+                ? Badge(label: Text('${item['unreadCount']}'))
+                : const Icon(Icons.chevron_right),
+            onTap: () async {
+              if (!_live || _api == null) return;
+              final source = _api!;
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      ConversationPage(conversationId: item['id'], api: source),
+                ),
+              );
+              if (_live) _load();
+            },
           ),
-          trailing: item['unreadCount'] > 0
-              ? Badge(label: Text('${item['unreadCount']}'))
-              : const Icon(Icons.chevron_right),
-          onTap: () async {
-            if (!_live || _api == null) return;
-            final source = _api!;
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    ConversationPage(conversationId: item['id'], api: source),
-              ),
-            );
-            if (_live) _load();
-          },
         ),
       if (_cursor != null)
         TextButton(

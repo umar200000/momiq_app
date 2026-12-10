@@ -66,8 +66,8 @@ void main() {
       await t.pumpAndSettle();
       expect(old.reads, ['GET /wallet']);
       expect(fresh.reads, ['GET /wallet', 'GET /wallet/topups']);
-      expect(find.textContaining('6789'), findsWidgets);
-      expect(find.textContaining('1234'), findsNothing);
+      expect(find.textContaining('6 789'), findsWidgets);
+      expect(find.textContaining('1 234'), findsNothing);
     },
   );
   testWidgets(

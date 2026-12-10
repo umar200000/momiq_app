@@ -1,4 +1,5 @@
 import '../../chat/presentation/conversation_page.dart';
+import '../../../core/widgets/section_surface.dart';
 import '../../auth/presentation/role_switch_tile.dart';
 import '../data/customer_api.dart';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
@@ -532,6 +533,20 @@ class _CustomerHomePageState extends State<CustomerHomePage>
         ),
       ],
     ),
+    const SizedBox(height: 12),
+    if (!_store.feedLoading &&
+        _store.feedError == null &&
+        _store.sitters.isEmpty)
+      SectionSurface(
+        child: Text(
+          lt(
+            'Hozircha xizmatga tayyor enagalar yo‘q. Keyinroq qayta tekshiring.',
+            'No sitters are available yet. Please check again later.',
+            'Пока нет доступных нянь. Проверьте позже.',
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ),
     for (final sitter in _store.sitters)
       SitterCard(store: _store, sitter: sitter),
     CatalogMoreButton(store: _store),
@@ -643,9 +658,19 @@ class _CustomerHomePageState extends State<CustomerHomePage>
         (
           Icons.notifications_none_rounded,
           'Bildirishnomalar',
-          CustomerSettingsPage(store: _store),
+          CustomerSettingsPage(
+            store: _store,
+            section: CustomerSettingsSection.notifications,
+          ),
         ),
-        (Icons.language, 'Til', CustomerSettingsPage(store: _store)),
+        (
+          Icons.language,
+          'Til',
+          CustomerSettingsPage(
+            store: _store,
+            section: CustomerSettingsSection.language,
+          ),
+        ),
         (Icons.help_outline_rounded, 'Yordam', CustomerHelpPage(store: _store)),
       ])
         cCard(
@@ -667,7 +692,17 @@ class _CustomerHomePageState extends State<CustomerHomePage>
           ),
           onTap: () => _open(item.$3),
         ),
-      const RoleSwitchTile(customer: false),
+      const SizedBox(height: 12),
+      cText(
+        lt('Hisob boshqaruvi', 'Account settings', 'Управление аккаунтом'),
+        size: 18,
+        bold: true,
+      ),
+      const SizedBox(height: 12),
+      const SectionSurface(
+        padding: EdgeInsets.zero,
+        child: RoleSwitchTile(customer: false),
+      ),
       cButton(
         lt(
           'Barcha qurilmalardan chiqish',
@@ -719,7 +754,7 @@ class _CustomerHomePageState extends State<CustomerHomePage>
             ],
           )
         : MomiqScaffold(
-            showPetVisitors: true,
+            showPetVisitors: false,
             extendBody: true,
             backgroundColor: listingBackground,
             appBar: _tab == 0

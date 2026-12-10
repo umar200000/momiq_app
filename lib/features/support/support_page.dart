@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'connection_status_page.dart';
+import '../bookings/presentation/bookings_page.dart' show bookingTime;
 import 'package:cryptography/cryptography.dart' show Sha256;
 import '../media/presentation/private_api_image.dart';
 import 'dart:convert';
@@ -312,7 +315,7 @@ class _SupportPageState extends State<_BoundSupportPage> {
             ListTile(
               title: Text(item['subject']),
               subtitle: Text(
-                '${supportState(item['status'])} · ${item['updated']}',
+                '${supportState(item['status'])} · ${bookingTime(item['updated'])}',
               ),
               onTap: () => open(item['id']),
             ),
@@ -322,6 +325,22 @@ class _SupportPageState extends State<_BoundSupportPage> {
               child: Text(lt('Yana', 'More', 'Ещё')),
             ),
           if (api != null) ProfileExportTile(key: ObjectKey(api), api: api!),
+          if (api != null)
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: Text(
+                lt(
+                  'Ilova va ulanish',
+                  'App and connection',
+                  'Приложение и подключение',
+                ),
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ConnectionStatusPage(api: api!),
+                ),
+              ),
+            ),
           ListTile(
             key: const ValueKey('softwareLicenses'),
             leading: const Icon(Icons.description_outlined),
@@ -398,6 +417,7 @@ class _BoundSupportThreadPage extends StatefulWidget {
 }
 
 class _SupportThreadPageState extends State<_BoundSupportThreadPage> {
+  Timer? refreshTimer;
   late final c =
       widget.controller ??
       SupportController(widget.api, widget.id, target: widget.target);
@@ -426,6 +446,17 @@ class _SupportThreadPageState extends State<_BoundSupportThreadPage> {
       );
     }
     load();
+    refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (live &&
+          widget.id != null &&
+          !picking &&
+          c.pending == null &&
+          (ModalRoute.of(context)?.isCurrent ?? false) &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        // Do not restore/replace the text controllers while the user is typing.
+        c.load();
+      }
+    });
   }
 
   Future<void> load() async {
@@ -446,6 +477,7 @@ class _SupportThreadPageState extends State<_BoundSupportThreadPage> {
 
   @override
   void dispose() {
+    refreshTimer?.cancel();
     message.dispose();
     subject.dispose();
     if (widget.controller == null) c.dispose();
@@ -507,12 +539,17 @@ class _SupportThreadPageState extends State<_BoundSupportThreadPage> {
     if (!mounted || !live || !sent) return;
     if (widget.id == null) {
       final id = c.data!['ticket']['id'] as String;
-      Navigator.pushReplacement(
+      // Keep the caller awaiting this route until the created conversation is
+      // closed. Replacing it completes the list's refresh before later replies.
+      await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => SupportThreadPage(api: widget.api, id: id),
         ),
       );
+      if (mounted && live && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.pop(context);
+      }
     } else {
       setState(() {
         message.clear();
@@ -751,7 +788,7 @@ class _SupportThreadPageState extends State<_BoundSupportThreadPage> {
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       Text(m['text']),
-                      Text(m['created']),
+                      Text(bookingTime(m['created'])),
                       if (m['resolution'] != null)
                         SupportResolution(value: m['resolution']),
                       if (m['hasImage'] == true)

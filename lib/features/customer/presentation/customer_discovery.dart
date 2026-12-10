@@ -1,5 +1,6 @@
 import '../../bookings/presentation/booking_request_page.dart';
 import '../../../core/widgets/owned_dialogs.dart';
+import '../../../core/widgets/accessible_time_picker.dart';
 import '../data/customer_api.dart';
 import 'customer_session_boundary.dart' show RebuildOnSessionChange;
 import 'dart:async';
@@ -50,6 +51,7 @@ class SitterCard extends StatelessWidget {
                   cText(sitter['name'], bold: true, size: 17, translate: false),
                   const SizedBox(height: 6),
                   cRating(customerReviewSummary(store, sitter)),
+                  const SizedBox(height: 6),
                   cText(
                     sitter['distance'] is num
                         ? '≈ ${(sitter['distance'] as num).toStringAsFixed(1)} km'
@@ -86,6 +88,7 @@ class SitterCard extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 16),
         CustomerHomePhotos(sitter: sitter, api: store.api),
         const SizedBox(height: 12),
         cRow(Icons.home_outlined, ct(customerServices[sitter['service']])),
@@ -96,6 +99,7 @@ class SitterCard extends StatelessWidget {
         CustomerAvailability(store: store, sitter: sitter),
         if (sitter['testOnly'] == true)
           cText('Test e’lon · MyID tekshiruvi yo‘q', size: 12),
+        const SizedBox(height: 12),
         cText(_dailyRate(sitter['price']), size: 18, bold: true),
       ],
     ),
@@ -332,12 +336,14 @@ class _CustomerSearchPageState extends State<CustomerSearchPage>
         ],
         children: [
           cText('Hudud: Toshkent shahri va Toshkent viloyati', bold: true),
+          const SizedBox(height: 6),
           cText(
             widget.store.feedLocation == null
                 ? 'Joylashuvsiz Toshkent shahri va viloyati bo‘yicha qidiruv. Masofa hisoblanmaydi.'
                 : 'Yaqin enagalar avval. Masofa taxminiy, to‘g‘ri chiziq bo‘yicha; yo‘l uzunligi emas.',
             size: 12,
           ),
+          const SizedBox(height: 16),
           if (widget.store.feedLocation != null)
             TextButton(
               key: const ValueKey('searchWithoutLocation'),
@@ -377,6 +383,7 @@ class _CustomerSearchPageState extends State<CustomerSearchPage>
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
               ChoiceChip(
                 label: Text(lt('Barchasi', 'All', 'Все')),
@@ -426,6 +433,7 @@ class _CustomerSearchPageState extends State<CustomerSearchPage>
               ),
             ),
           ),
+          const SizedBox(height: 12),
           if (widget.store.feedLoading)
             const Center(child: CircularProgressIndicator())
           else if (widget.store.feedError != null)
@@ -572,27 +580,31 @@ class _DiscoveryDatesPageState extends State<DiscoveryDatesPage>
       );
       if (!mounted || !_foreground || day == null) return;
       final time = await showOwnedDialog<TimeOfDay>(
-        builder: (context) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              alwaysUse24HourFormat: true,
-              viewInsets: EdgeInsets.zero,
-            ),
-            child: SingleChildScrollView(
-              child: TimePickerDialog(
-                initialEntryMode:
-                    MediaQuery.textScalerOf(context).scale(16) > 24
-                    ? TimePickerEntryMode.inputOnly
-                    : TimePickerEntryMode.dial,
+        builder: (context) => MediaQuery.textScalerOf(context).scale(16) > 24
+            ? AccessibleTimePicker(
                 initialTime: TimeOfDay(hour: old.hour, minute: old.minute),
                 helpText: ct('Toshkent vaqti'),
+              )
+            : Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    alwaysUse24HourFormat: true,
+                    viewInsets: EdgeInsets.zero,
+                  ),
+                  child: SingleChildScrollView(
+                    child: TimePickerDialog(
+                      initialTime: TimeOfDay(
+                        hour: old.hour,
+                        minute: old.minute,
+                      ),
+                      helpText: ct('Toshkent vaqti'),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
       );
       if (!mounted || !_foreground || time == null) return;
       final value = DateTime.utc(
@@ -729,6 +741,7 @@ class _CustomerFilterPageState extends State<CustomerFilterPage>
             cText('Hayvon turi', bold: true),
             Wrap(
               spacing: 10,
+              runSpacing: 8,
               children: [
                 for (final p in ['', 'It', 'Mushuk'])
                   ChoiceChip(
@@ -751,6 +764,7 @@ class _CustomerFilterPageState extends State<CustomerFilterPage>
               ],
               onChanged: (value) => _change(() => _animals = value ?? 1),
             ),
+            const SizedBox(height: 16),
             SwitchListTile(
               key: const ValueKey('filterVerified'),
               title: Text(ct('Faqat MyID orqali tekshirilgan enagalar')),
@@ -758,6 +772,7 @@ class _CustomerFilterPageState extends State<CustomerFilterPage>
               value: _verified,
               onChanged: (value) => _change(() => _verified = value),
             ),
+            const SizedBox(height: 24),
             cField(_min, 'Minimal narx (so‘m)', number: true),
             cField(_max, 'Maksimal narx (so‘m)', number: true),
             cText(
@@ -768,6 +783,7 @@ class _CustomerFilterPageState extends State<CustomerFilterPage>
               ),
               size: 12,
             ),
+            const SizedBox(height: 24),
             cText(
               _distance == null
                   ? lt(
@@ -873,6 +889,7 @@ class SitterDetailPage extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 cText(_dailyRate(sitter['price']), bold: true, size: 18),
+                const SizedBox(height: 8),
                 cButton(
                   sitter['bookingEnabled'] == true && store.api != null
                       ? 'So‘rov yuborish'
@@ -923,7 +940,9 @@ class SitterDetailPage extends StatelessWidget {
                             bold: true,
                             translate: false,
                           ),
+                          const SizedBox(height: 8),
                           cRating(customerReviewSummary(store, sitter)),
+                          const SizedBox(height: 8),
                           cText(
                             sitter['years'] == null
                                 ? lt(
@@ -959,6 +978,7 @@ class SitterDetailPage extends StatelessWidget {
                       sitter['about'] ?? ct('Ma’lumot kiritilmagan'),
                       translate: false,
                     ),
+                    const SizedBox(height: 16),
                     cRow(
                       Icons.home_outlined,
                       ct(customerServices[sitter['service']]),

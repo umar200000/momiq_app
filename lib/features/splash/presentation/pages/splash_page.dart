@@ -11,6 +11,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/brand_typography.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../auth/presentation/session_destination.dart';
+import '../../../customer/data/customer_api.dart';
 
 /// Splash ekran — dizayndagi HTML/CSS maketning aynan o'zi.
 ///
@@ -25,6 +26,10 @@ class SplashPage extends StatefulWidget {
 
 class _SplashPageState extends State<SplashPage> {
   Timer? _timer;
+  Widget? _destination;
+  int? _destinationVersion;
+  CustomerApi? _destinationApi;
+  bool _navigationScheduled = false;
 
   @override
   void initState() {
@@ -32,23 +37,56 @@ class _SplashPageState extends State<SplashPage> {
     final destinationFuture = restoreDestination();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _timer = Timer(const Duration(seconds: 3), () async {
-        final destination = await destinationFuture;
-        if (!mounted) return;
-        Navigator.of(context).pushReplacement(
-          PageRouteBuilder<void>(
-            transitionDuration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 450),
-            pageBuilder: (context, animation, secondaryAnimation) =>
-                destination,
-            transitionsBuilder:
-                (context, animation, secondaryAnimation, child) =>
-                    FadeTransition(opacity: animation, child: child),
-          ),
-        );
+      _timer = Timer(const Duration(seconds: 3), () {
+        unawaited(_receiveDestination(destinationFuture));
       });
     });
+  }
+
+  Future<void> _receiveDestination(Future<Widget> future) async {
+    final destination = await future;
+    if (!mounted) return;
+    _destination = destination;
+    _destinationVersion = CustomerApi.sessionVersion;
+    _destinationApi = CustomerApi.active;
+    _queueNavigation();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _queueNavigation();
+  }
+
+  void _queueNavigation() {
+    // Subscribe even while loading so returning from a covering route resumes
+    // startup. A late response must never replace that other route.
+    final current = ModalRoute.isCurrentOf(context) == true;
+    if (!current || _destination == null || _navigationScheduled) return;
+    _navigationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _navigationScheduled = false;
+      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      final destination = _destination;
+      if (destination == null) return;
+      _destination = null;
+      if (_destinationVersion != CustomerApi.sessionVersion ||
+          !identical(_destinationApi, CustomerApi.active)) {
+        unawaited(_receiveDestination(restoreDestination()));
+        return;
+      }
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder<void>(
+          transitionDuration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 450),
+          pageBuilder: (context, animation, secondaryAnimation) => destination,
+          transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override

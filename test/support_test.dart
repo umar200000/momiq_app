@@ -101,16 +101,75 @@ class SupportApi extends CustomerApi {
 }
 
 void main() {
-  test('bundled font notices load offline with both original credits', () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    final notices = await bundledFontLicenses().toList();
-    expect(notices.map((notice) => notice.packages.single), ['Quicksand', 'Baloo 2']);
-    for (final notice in notices) {
-      final text = notice.paragraphs.map((paragraph) => paragraph.text).join(' ');
-      expect(text, contains('${notice.packages.single} Project Authors'));
-      expect(text, contains('SIL Open Font License, Version 1.1'));
-    }
-  });
+  testWidgets(
+    'created conversation returns to caller only after it is closed',
+    (t) async {
+      final api = SupportApi();
+      final c = SupportController(api, null, storage: ChatDraft());
+      addTearDown(c.dispose);
+      var returned = false;
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          SupportThreadPage(api: api, controller: c),
+                    ),
+                  );
+                  returned = true;
+                },
+                child: const Text('Open support'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('Open support'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('supportSubject')),
+        'TEST request',
+      );
+      await t.enterText(
+        find.byKey(const ValueKey('supportMessage')),
+        'TEST new message',
+      );
+      await t.ensureVisible(find.byKey(const ValueKey('sendSupport')));
+      await t.tap(find.byKey(const ValueKey('sendSupport')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      expect(api.posts, hasLength(1));
+      expect(returned, false);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(returned, true);
+      expect(find.text('Open support'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  test(
+    'bundled font notices load offline with both original credits',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final notices = await bundledFontLicenses().toList();
+      expect(notices.map((notice) => notice.packages.single), [
+        'Quicksand',
+        'Baloo 2',
+      ]);
+      for (final notice in notices) {
+        final text = notice.paragraphs
+            .map((paragraph) => paragraph.text)
+            .join(' ');
+        expect(text, contains('${notice.packages.single} Project Authors'));
+        expect(text, contains('SIL Open Font License, Version 1.1'));
+      }
+    },
+  );
   testWidgets('software notices open from Help without a provider request', (
     t,
   ) async {

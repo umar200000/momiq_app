@@ -129,6 +129,7 @@ class ListingStore extends ChangeNotifier {
     _prefs = null;
     _revision = 0;
     _moderation = {};
+    sitterApplication = {};
     api = null;
     notifyListeners();
   }
@@ -143,6 +144,10 @@ class ListingStore extends ChangeNotifier {
   Map<ServiceType, ServiceListing> _listings = {};
   int _revision = 0;
   Map<String, dynamic> _moderation = {};
+  Map<String, dynamic> sitterApplication = {};
+  bool get canCreateListings =>
+      api == null && !CustomerApi.enabled ||
+      sitterApplication['status'] == 'approved';
   String status(ServiceType type) =>
       _moderation[type.name]?['status'] as String? ?? 'draft';
   String reason(ServiceType type) =>
@@ -198,6 +203,7 @@ class ListingStore extends ChangeNotifier {
           ...jsonDecode(legacy) as Map<String, dynamic>,
           '_revision': json['_revision'],
           'moderation': json['moderation'],
+          'sitterApplication': json['sitterApplication'],
         };
       }
     } else {
@@ -230,6 +236,9 @@ class ListingStore extends ChangeNotifier {
     _listings = restored;
     _revision = json['_revision'] as int? ?? 0;
     _moderation = Map<String, dynamic>.from(json['moderation'] as Map? ?? {});
+    sitterApplication = Map<String, dynamic>.from(
+      json['sitterApplication'] as Map? ?? {},
+    );
   }
 
   List<ServiceListing> conflictsFor(ServiceType type) => _listings.values
@@ -272,6 +281,12 @@ class ListingStore extends ChangeNotifier {
     final current = _scope();
     await load();
     _check(current);
+    if (!canCreateListings) {
+      throw CustomerApiException(
+        'E’lon yaratish uchun enaga arizasini admin tasdiqlashi kerak.',
+        403,
+      );
+    }
     final problem = validate(value);
     if (problem != null) throw ListingException(problem);
     await _commit(housing, {..._listings, value.type: value});

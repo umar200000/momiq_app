@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../auth/presentation/registration_exit_action.dart';
 import '../../../core/widgets/momiq_shimmer.dart';
 import 'customer_widgets.dart';
 import 'customer_account.dart';
@@ -27,6 +28,7 @@ class _CustomerRegistrationPageState extends State<CustomerRegistrationPage> {
       if (snapshot.connectionState != ConnectionState.done) {
         return CustomerPage(
           title: lt('Ro‘yxatdan o‘tish', 'Registration', 'Регистрация'),
+          actions: const [RegistrationExitAction()],
           children: [
             MomiqShimmer(
               child: Container(
@@ -43,6 +45,7 @@ class _CustomerRegistrationPageState extends State<CustomerRegistrationPage> {
       if (snapshot.hasError) {
         return CustomerPage(
           title: lt('Ro‘yxatdan o‘tish', 'Registration', 'Регистрация'),
+          actions: const [RegistrationExitAction()],
           children: [
             cText(
               lt(

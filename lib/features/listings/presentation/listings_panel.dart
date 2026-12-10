@@ -8,6 +8,7 @@ import 'care_location_page.dart';
 import 'listing_style.dart';
 import 'service_form_page.dart';
 import '../../support/support_page.dart';
+import '../../onboarding/presentation/widgets/sitter_application_card.dart';
 
 class ListingsPanel extends StatefulWidget {
   const ListingsPanel({
@@ -156,58 +157,64 @@ class _ListingsPanelState extends State<ListingsPanel> {
     }
     return ListenableBuilder(
       listenable: _store,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_store.busy) const LinearProgressIndicator(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(2, 2, 2, 16),
-            child: Column(
+      builder: (context, _) => !_store.canCreateListings
+          ? SitterApplicationCard(
+              application: _store.sitterApplication,
+              onRefresh: _load,
+            )
+          : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  lt('E’lon berish', 'Post a service', 'Объявление'),
-                  style: profileText(23, bold: true),
-                ),
-                const SizedBox(height: 3),
-                TextButton.icon(
-                  onPressed: _store.busy ? null : _load,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(
-                    lt(
-                      'Holatni yangilash',
-                      'Refresh status',
-                      'Обновить статус',
-                    ),
+                if (_store.busy) const LinearProgressIndicator(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        lt('E’lon berish', 'Post a service', 'Объявление'),
+                        style: profileText(23, bold: true),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton.icon(
+                        onPressed: _store.busy ? null : _load,
+                        icon: const Icon(Icons.refresh),
+                        label: Text(
+                          lt(
+                            'Holatni yangilash',
+                            'Refresh status',
+                            'Обновить статус',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        lt(
+                          'E’lon tekshiruvdan keyin va balans kamida 15 000 so‘m bo‘lganda mijozlarga ko‘rinadi.',
+                          'Listings appear after review with a balance of at least 15,000 UZS.',
+                          'Объявления видны после проверки при балансе от 15 000 сум.',
+                        ),
+                        style: profileText(13),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  lt(
-                    'E’lon tekshiruvdan keyin va balans kamida 15 000 so‘m bo‘lganda mijozlarga ko‘rinadi.',
-                    'Listings appear after review with a balance of at least 15,000 UZS.',
-                    'Объявления видны после проверки при балансе от 15 000 сум.',
+                for (final type in ServiceType.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: _serviceCard(type, _store[type]),
                   ),
-                  style: profileText(13),
-                ),
               ],
             ),
-          ),
-          for (final type in ServiceType.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _serviceCard(type, _store[type]),
-            ),
-        ],
-      ),
     );
   }
 
   Widget _serviceCard(ServiceType type, ServiceListing? listing) => Container(
     key: ValueKey('service-${type.name}'),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
       color: listingSurface,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(24),
     ),
     child: listing == null
         ? Row(

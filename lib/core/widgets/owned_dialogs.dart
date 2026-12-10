@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'accessible_date_picker.dart';
 
 /// Clamp only the calendar's initial cursor, never the saved value. Compare
 /// calendar days (as the picker does), not UTC instants or times of day.
@@ -48,12 +49,22 @@ mixin OwnedDialogs<T extends StatefulWidget> on State<T> {
     required DateTime lastDate,
     DatePickerEntryMode initialEntryMode = DatePickerEntryMode.calendar,
   }) => showOwnedDialog<DateTime>(
-    builder: (_) => DatePickerDialog(
-      initialDate: calendarInitialDate(initialDate, firstDate, lastDate),
-      firstDate: firstDate,
-      lastDate: lastDate,
-      initialEntryMode: initialEntryMode,
-    ),
+    builder: (context) => MediaQuery.textScalerOf(context).scale(16) > 32
+        ? AccessibleDatePicker(
+            initialDate: calendarInitialDate(initialDate, firstDate, lastDate),
+            firstDate: firstDate,
+            lastDate: lastDate,
+          )
+        : DatePickerDialog(
+            initialDate: calendarInitialDate(initialDate, firstDate, lastDate),
+            firstDate: firstDate,
+            lastDate: lastDate,
+            initialEntryMode:
+                initialEntryMode == DatePickerEntryMode.calendar &&
+                    MediaQuery.textScalerOf(context).scale(16) > 24
+                ? DatePickerEntryMode.inputOnly
+                : initialEntryMode,
+          ),
   );
 
   Future<R?> _pushOwned<R>(Route<R> route) async {

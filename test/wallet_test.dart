@@ -213,6 +213,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('topupAmount')),
       250,
+      scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const ValueKey('topupAmount')), findsOneWidget);
   });
@@ -237,6 +238,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('topupAmount')),
         250,
+        scrollable: find.byType(Scrollable).first,
       );
       expect(find.byKey(const ValueKey('topupAmount')), findsOneWidget);
     },
@@ -260,6 +262,8 @@ void main() {
     expect(parseWalletAmount('0,10'), 10);
     expect(walletMoney(-1), '-0.01 so‘m');
     expect(walletMoney(-199), '-1.99 so‘m');
+    expect(walletMoney(100000000), '1 000 000 so‘m');
+    expect(walletMoney(-123456789), '-1 234 567.89 so‘m');
     for (final value in ['0', '-1', '1e3', '1.001', 'NaN', '1000000001', '']) {
       expect(() => parseWalletAmount(value), throwsFormatException);
     }

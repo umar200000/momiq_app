@@ -1,7 +1,9 @@
+import '../../../core/widgets/section_surface.dart';
 import 'package:cryptography/cryptography.dart' show Sha256;
 import '../../../core/localization/app_language.dart';
 import '../../customer/presentation/customer_session_boundary.dart';
 import '../../../core/widgets/owned_dialogs.dart';
+import '../../../core/widgets/accessible_time_picker.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math';
@@ -32,8 +34,13 @@ int parseWalletAmount(String text) {
   return minor.toInt();
 }
 
-String walletMoney(int minor) =>
-    '${minor < 0 ? '-' : ''}${minor.abs() ~/ 100}${minor.abs() % 100 == 0 ? '' : '.${(minor.abs() % 100).toString().padLeft(2, '0')}'} so‘m';
+String walletMoney(int minor) {
+  final whole = (minor.abs() ~/ 100).toString().replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+    (match) => '${match[1]} ',
+  );
+  return '${minor < 0 ? '-' : ''}$whole${minor.abs() % 100 == 0 ? '' : '.${(minor.abs() % 100).toString().padLeft(2, '0')}'} so‘m';
+}
 
 class WalletPage extends StatelessWidget {
   const WalletPage({
@@ -743,9 +750,14 @@ class _WalletPageState extends State<_BoundWalletPage>
     );
     if (day == null || !mounted || !_current) return;
     final time = await showOwnedDialog<TimeOfDay>(
-      builder: (_) => TimePickerDialog(
-        initialTime: TimeOfDay.fromDateTime(_paidAt ?? current),
-      ),
+      builder: (context) => MediaQuery.textScalerOf(context).scale(16) > 24
+          ? AccessibleTimePicker(
+              initialTime: TimeOfDay.fromDateTime(_paidAt ?? current),
+              helpText: lt('To‘lov vaqti', 'Payment time', 'Время платежа'),
+            )
+          : TimePickerDialog(
+              initialTime: TimeOfDay.fromDateTime(_paidAt ?? current),
+            ),
     );
     if (time == null || !mounted || !_current) return;
     final value = DateTime(
@@ -833,360 +845,401 @@ class _WalletPageState extends State<_BoundWalletPage>
                 ),
         );
 
+  Widget _section(List<Widget> children) => SectionSurface(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, child) in children.indexed) ...[
+          if (index > 0 &&
+              child is! SizedBox &&
+              children[index - 1] is! SizedBox)
+            const SizedBox(height: 12),
+          child,
+        ],
+      ],
+    ),
+  );
+
   List<Widget> _content() {
     final wallet = _wallet!;
     final config = _paymentConfig!;
     final currentConfig = Map<String, dynamic>.from(wallet['config']);
     final qr = config['qrImage'] as String?;
     return [
-      Text(
-        walletMoney(wallet['balanceMinor'] as int),
-        key: const ValueKey('walletBalance'),
-        style: Theme.of(context).textTheme.headlineMedium,
-      ),
-      const SizedBox(height: 12),
-      Text(
-        lt(
-              'Yangi mijozlar uchun minimal balans: ',
-              'Minimum balance for new clients: ',
-              'Минимальный баланс для новых клиентов: ',
-            ) +
-            walletMoney(currentConfig['minimumBalanceMinor'] as int),
-      ),
-      Text(
-        '${lt('Komissiya', 'Commission', 'Комиссия')}: ${(currentConfig['commissionBps'] as int) / 100}%',
-      ),
-      const SizedBox(height: 12),
-      Text(
-        lt(
-          'Xizmat pulini mijoz bilan o‘zingiz kelishasiz. Momiq bu pulni qabul qilmaydi.',
-          'Arrange the service payment directly with the client. Momiq does not collect it.',
-          'Оплату услуги согласуйте с клиентом напрямую. Momiq её не принимает.',
-        ),
-      ),
-      const Divider(height: 32),
-      Text(
-        _editing
-            ? lt('Chekni aniqlashtirish', 'Clarify receipt', 'Уточнение чека')
-            : 'Paynet Xolis',
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
-      if (_editing)
+      _section([
         Text(
-          lt(
-            'Bu avvalgi to‘lovni aniqlashtirish. Qayta pul o‘tkazmang.',
-            'This clarifies an existing payment. Do not pay again.',
-            'Это уточнение уже совершённого платежа. Не платите повторно.',
-          ),
-        ),
-      if (config['testOnly'] == true)
-        Text(
-          lt(
-            'TEST QR — haqiqiy to‘lov qilmang',
-            'TEST QR — do not make a real payment',
-            'ТЕСТОВЫЙ QR — не переводите реальные деньги',
-          ),
-          style: const TextStyle(color: Colors.red),
-        ),
-      if (qr == null || config['qrActive'] != true)
-        Text(
-          lt(
-            'QR orqali yangi to‘lovlar hozir ochilmagan. Oldingi to‘lov cheki bo‘lsa yordam xizmatiga murojaat qiling.',
-            'New QR payments are paused. Contact support if you already paid.',
-            'Новые оплаты по QR приостановлены. Если вы уже оплатили, обратитесь в поддержку.',
-          ),
-        )
-      else if (!_paymentStarted) ...[
-        Text(
-          lt(
-            'To‘lovni boshlash uchun QR kodni oching. Qoralama shu qurilmada saqlanadi.',
-            'Open the QR to start. Your draft will be saved on this device.',
-            'Откройте QR для оплаты. Черновик сохранится на этом устройстве.',
-          ),
-        ),
-        FilledButton(
-          onPressed: _starting ? null : _startPayment,
-          key: const ValueKey('startTopup'),
-          child: Text(lt('QR kodni ochish', 'Open QR code', 'Открыть QR-код')),
-        ),
-      ] else ...[
-        Text(
-          lt(
-            'To‘lov qoralamasi · QR v${config['version']}',
-            'Payment draft · QR v${config['version']}',
-            'Черновик платежа · QR v${config['version']}',
-          ),
-        ),
-        if (_draftError != null)
-          Text(_draftError!, style: const TextStyle(color: Colors.red)),
-        if (_draftError != null)
-          TextButton(
-            onPressed: _saveDraftSafely,
-            child: Text(
-              lt(
-                'Qoralamani qayta saqlash',
-                'Retry saving draft',
-                'Повторить сохранение',
-              ),
-            ),
-          )
-        else
-          Text(
-            _savedDraftRevision == _draftRevision
-                ? lt(
-                    'Qoralama shu qurilmada saqlandi. Hisobdan chiqishda o‘chiriladi.',
-                    'Draft saved on this device. Signing out removes it.',
-                    'Черновик сохранён. При выходе из аккаунта он удаляется.',
-                  )
-                : lt('Qoralama saqlanmoqda…', 'Saving draft…', 'Сохранение…'),
-          ),
-        Text(
-          '${lt('Oluvchi', 'Recipient', 'Получатель')}: ${config['recipientName'] ?? ''}',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        if (!_editing &&
-            (config['paymentInstructions'] as String? ?? '').isNotEmpty)
-          Text(config['paymentInstructions'] as String),
-        if (!_editing)
-          Text(
-            lt(
-              'Provayderdagi oluvchi nomi bilan solishtiring. Nom mos kelmasa to‘lov qilmang.',
-              'Check the recipient name in the provider app. Do not pay if it differs.',
-              'Сверьте имя получателя в приложении провайдера. При несовпадении не платите.',
-            ),
-          ),
-        if (!_editing)
-          PaymentQr(
-            bytes: base64Decode(qr),
-            version: config['version'] as int,
-            recipient: config['recipientName'] as String? ?? '',
-            testOnly: config['testOnly'] == true,
-          ),
-        if (!_editing)
-          Text(
-            lt(
-              'Provayder ilovasida QR kodni skanerlang. To‘lovdan keyin chekni shu yerga yuboring.',
-              'Scan the QR in the provider app, then submit your receipt here.',
-              'Отсканируйте QR в приложении провайдера, затем отправьте чек здесь.',
-            ),
-          ),
-        TextField(
-          key: const ValueKey('topupAmount'),
-          controller: _amount,
-          enabled:
-              !_discarding &&
-              !_attemptLocked &&
-              !_sending &&
-              !_paymentSubmitted,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => _draftChanged(),
-          decoration: InputDecoration(
-            labelText: lt(
-              'To‘langan summa (so‘m)',
-              'Paid amount (UZS)',
-              'Оплаченная сумма (сум)',
-            ),
-          ),
+          walletMoney(wallet['balanceMinor'] as int),
+          key: const ValueKey('walletBalance'),
+          style: Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 12),
-        TextField(
-          key: const ValueKey('topupReference'),
-          controller: _payerReference,
-          enabled:
-              !_discarding &&
-              !_attemptLocked &&
-              !_sending &&
-              !_paymentSubmitted,
-          maxLength: 200,
-          onChanged: (_) => _draftChanged(),
-          decoration: InputDecoration(
-            labelText: lt(
-              'Chekdagi operatsiya ID / reference',
-              'Transaction ID / reference on receipt',
-              'ID операции из чека',
-            ),
-          ),
-        ),
         Text(
           lt(
-            'Chekdagi vaqt yoki operatsiya ID raqamidan kamida bittasini kiriting.',
-            'Provide at least the payment time or transaction ID from the receipt.',
-            'Укажите хотя бы время платежа или ID операции из чека.',
+                'Yangi mijozlar uchun minimal balans: ',
+                'Minimum balance for new clients: ',
+                'Минимальный баланс для новых клиентов: ',
+              ) +
+              walletMoney(currentConfig['minimumBalanceMinor'] as int),
+        ),
+        Text(
+          '${lt('Komissiya', 'Commission', 'Комиссия')}: ${(currentConfig['commissionBps'] as int) / 100}%',
+        ),
+        const SizedBox(height: 12),
+        Text(
+          lt(
+            'Xizmat pulini mijoz bilan o‘zingiz kelishasiz. Momiq bu pulni qabul qilmaydi.',
+            'Arrange the service payment directly with the client. Momiq does not collect it.',
+            'Оплату услуги согласуйте с клиентом напрямую. Momiq её не принимает.',
           ),
         ),
-        OutlinedButton.icon(
-          key: const ValueKey('topupPaidAt'),
-          onPressed:
-              _discarding || _attemptLocked || _sending || _paymentSubmitted
-              ? null
-              : _pickPaymentTime,
-          icon: const Icon(Icons.schedule),
-          label: Text(
-            _paidAt == null
-                ? lt(
-                    'Chekdagi to‘lov vaqti',
-                    'Payment time on receipt',
-                    'Время платежа из чека',
-                  )
-                : '${MaterialLocalizations.of(context).formatMediumDate(_paidAt!)} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_paidAt!))} (UTC${_paidAt!.timeZoneOffset.isNegative ? '-' : '+'}${_paidAt!.timeZoneOffset.inHours.abs()}:${(_paidAt!.timeZoneOffset.inMinutes.abs() % 60).toString().padLeft(2, '0')})',
-          ),
+      ]),
+      _section([
+        Text(
+          _editing
+              ? lt('Chekni aniqlashtirish', 'Clarify receipt', 'Уточнение чека')
+              : 'Paynet Xolis',
+          style: Theme.of(context).textTheme.titleLarge,
         ),
-        OutlinedButton.icon(
-          key: const ValueKey('pickTopupReceipt'),
-          onPressed:
-              _discarding ||
-                  _attemptLocked ||
-                  _sending ||
-                  _picking ||
-                  _paymentSubmitted
-              ? null
-              : _pick,
-          icon: const Icon(Icons.receipt_long),
-          label: Text(lt('Chekni tanlash', 'Choose receipt', 'Выбрать чек')),
-        ),
-        if (_receiptPickPending && !_picking)
+        if (_editing)
           Text(
             lt(
-              'Chek tanlash yakunlanmagan. Oldingi qoralama saqlandi; yuborishdan oldin chekni qayta tanlang.',
-              'Receipt selection was interrupted. Your previous draft is retained; choose the receipt again before submitting.',
-              'Выбор чека прерван. Предыдущий черновик сохранён; перед отправкой выберите чек заново.',
+              'Bu avvalgi to‘lovni aniqlashtirish. Qayta pul o‘tkazmang.',
+              'This clarifies an existing payment. Do not pay again.',
+              'Это уточнение уже совершённого платежа. Не платите повторно.',
             ),
-            key: const ValueKey('receiptPickInterrupted'),
           ),
-        if (_receipt != null)
-          Image.memory(
-            _receipt!,
-            height: 160,
-            semanticLabel: lt(
-              'Tanlangan chek',
-              'Selected receipt',
-              'Выбранный чек',
-            ),
-            errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-          ),
-        CheckboxListTile(
-          key: const ValueKey('nonRefundableConsent'),
-          contentPadding: EdgeInsets.zero,
-          value: _accepted,
-          onChanged: _sending || _paymentSubmitted
-              ? null
-              : (value) => setState(() => _accepted = value == true),
-          title: Text(
+        if (config['testOnly'] == true)
+          Text(
             lt(
-              'Ishlatilmagan balans qaytarilmasligini tushundim va roziman.',
-              'I understand and accept that unused balance is non-refundable.',
-              'Я понимаю и принимаю, что неиспользованный баланс не возвращается.',
+              'TEST QR — haqiqiy to‘lov qilmang',
+              'TEST QR — do not make a real payment',
+              'ТЕСТОВЫЙ QR — не переводите реальные деньги',
+            ),
+            style: const TextStyle(color: Colors.red),
+          ),
+        if (qr == null || config['qrActive'] != true)
+          Text(
+            lt(
+              'QR orqali yangi to‘lovlar hozir ochilmagan. Oldingi to‘lov cheki bo‘lsa yordam xizmatiga murojaat qiling.',
+              'New QR payments are paused. Contact support if you already paid.',
+              'Новые оплаты по QR приостановлены. Если вы уже оплатили, обратитесь в поддержку.',
+            ),
+          )
+        else if (!_paymentStarted) ...[
+          Text(
+            lt(
+              'To‘lovni boshlash uchun QR kodni oching. Qoralama shu qurilmada saqlanadi.',
+              'Open the QR to start. Your draft will be saved on this device.',
+              'Откройте QR для оплаты. Черновик сохранится на этом устройстве.',
             ),
           ),
-        ),
-        FilledButton(
-          key: const ValueKey('submitTopup'),
-          onPressed:
-              !_accepted ||
-                  _receipt == null ||
-                  _receiptPickPending ||
-                  _sending ||
-                  _picking
-              ? null
-              : _submit,
-          child: _sending
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(
-                  _paymentSubmitted
-                      ? lt(
-                          'Chek yuborildi — qoralamani tozalash',
-                          'Receipt sent — clear draft',
-                          'Чек отправлен — удалить черновик',
-                        )
-                      : lt(
-                          'Chekni tekshirishga yuborish',
-                          'Submit receipt for review',
-                          'Отправить чек на проверку',
-                        ),
-                ),
-        ),
-      ],
-      if (!_editing) ...[
-        const Divider(height: 32),
-        Text(
-          lt(
-            'To‘ldirish so‘rovlari',
-            'Top-up requests',
-            'Заявки на пополнение',
-          ),
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        for (final row in _topups) ...[
-          ListTile(
-            title: Text(walletMoney(row['amountMinor'] as int)),
-            subtitle: Text(
-              [
-                _status(row['status']),
-                if (row['reviewReason'] != null) row['reviewReason'],
-              ].join(' · '),
+          FilledButton(
+            onPressed: _starting ? null : _startPayment,
+            key: const ValueKey('startTopup'),
+            child: Text(
+              lt('QR kodni ochish', 'Open QR code', 'Открыть QR-код'),
             ),
-            onTap: () => _navigate(
-              MaterialPageRoute<void>(
-                builder: (_) =>
-                    TopupHistoryPage(api: _api!, topupId: row['id'] as String),
-              ),
-            ),
-            trailing: const Icon(Icons.history),
           ),
-          if (row['status'] == 'needs_info' || row['status'] == 'rejected')
+        ] else ...[
+          Text(
+            lt(
+              'To‘lov qoralamasi · QR v${config['version']}',
+              'Payment draft · QR v${config['version']}',
+              'Черновик платежа · QR v${config['version']}',
+            ),
+          ),
+          if (_draftError != null)
+            Text(_draftError!, style: const TextStyle(color: Colors.red)),
+          if (_draftError != null)
             TextButton(
-              key: ValueKey('amendTopup-${row['id']}'),
-              onPressed: () async {
-                final result = await _navigate<bool>(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        WalletPage(api: _api, topupId: row['id'] as String),
-                  ),
-                );
-                if (mounted && _current && result == true) await _load();
-              },
+              onPressed: _saveDraftSafely,
               child: Text(
                 lt(
-                  'Chekni to‘ldirib qayta yuborish',
-                  'Clarify and resubmit',
-                  'Уточнить и отправить повторно',
+                  'Qoralamani qayta saqlash',
+                  'Retry saving draft',
+                  'Повторить сохранение',
                 ),
               ),
+            )
+          else
+            Text(
+              _savedDraftRevision == _draftRevision
+                  ? lt(
+                      'Qoralama shu qurilmada saqlandi. Hisobdan chiqishda o‘chiriladi.',
+                      'Draft saved on this device. Signing out removes it.',
+                      'Черновик сохранён. При выходе из аккаунта он удаляется.',
+                    )
+                  : lt('Qoralama saqlanmoqda…', 'Saving draft…', 'Сохранение…'),
             ),
-        ],
-        if (_nextCursor != null)
-          TextButton(
-            onPressed: _moreLoading ? null : _more,
-            child: Text(lt('Yana yuklash', 'Load more', 'Загрузить ещё')),
+          Text(
+            '${lt('Oluvchi', 'Recipient', 'Получатель')}: ${config['recipientName'] ?? ''}',
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-        const Divider(height: 32),
-        Text(
-          lt('Balans harakatlari', 'Balance history', 'История баланса'),
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        for (final row in wallet['entries'] as List)
-          ListTile(
-            title: Text(walletMoney(row['amountMinor'] as int)),
-            subtitle: Text(
-              row['kind'] == 'topup_correction'
-                  ? '${lt('Tushum tuzatishi', 'Top-up correction', 'Корректировка пополнения')}: ${row['reason']}'
-                  : row['reason'] as String,
+          if (!_editing &&
+              (config['paymentInstructions'] as String? ?? '').isNotEmpty)
+            Text(config['paymentInstructions'] as String),
+          if (!_editing)
+            Text(
+              lt(
+                'Provayderdagi oluvchi nomi bilan solishtiring. Nom mos kelmasa to‘lov qilmang.',
+                'Check the recipient name in the provider app. Do not pay if it differs.',
+                'Сверьте имя получателя в приложении провайдера. При несовпадении не платите.',
+              ),
             ),
-            onTap: row['kind'] == 'topup_correction' && row['topupId'] is String
-                ? () => _navigate(
-                    MaterialPageRoute<void>(
-                      builder: (_) => TopupHistoryPage(
-                        api: _api!,
-                        topupId: row['topupId'] as String,
-                      ),
-                    ),
+          if (!_editing)
+            PaymentQr(
+              bytes: base64Decode(qr),
+              version: config['version'] as int,
+              recipient: config['recipientName'] as String? ?? '',
+              testOnly: config['testOnly'] == true,
+            ),
+          if (!_editing)
+            Text(
+              lt(
+                'Provayder ilovasida QR kodni skanerlang. To‘lovdan keyin chekni shu yerga yuboring.',
+                'Scan the QR in the provider app, then submit your receipt here.',
+                'Отсканируйте QR в приложении провайдера, затем отправьте чек здесь.',
+              ),
+            ),
+          TextField(
+            key: const ValueKey('topupAmount'),
+            controller: _amount,
+            enabled:
+                !_discarding &&
+                !_attemptLocked &&
+                !_sending &&
+                !_paymentSubmitted,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => _draftChanged(),
+            decoration: InputDecoration(
+              labelText: lt(
+                'To‘langan summa (so‘m)',
+                'Paid amount (UZS)',
+                'Оплаченная сумма (сум)',
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('topupReference'),
+            controller: _payerReference,
+            enabled:
+                !_discarding &&
+                !_attemptLocked &&
+                !_sending &&
+                !_paymentSubmitted,
+            maxLength: 200,
+            onChanged: (_) => _draftChanged(),
+            decoration: InputDecoration(
+              labelText: lt(
+                'Chekdagi operatsiya ID / reference',
+                'Transaction ID / reference on receipt',
+                'ID операции из чека',
+              ),
+            ),
+          ),
+          Text(
+            lt(
+              'Chekdagi vaqt yoki operatsiya ID raqamidan kamida bittasini kiriting.',
+              'Provide at least the payment time or transaction ID from the receipt.',
+              'Укажите хотя бы время платежа или ID операции из чека.',
+            ),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('topupPaidAt'),
+            onPressed:
+                _discarding || _attemptLocked || _sending || _paymentSubmitted
+                ? null
+                : _pickPaymentTime,
+            icon: const Icon(Icons.schedule),
+            label: Text(
+              _paidAt == null
+                  ? lt(
+                      'Chekdagi to‘lov vaqti',
+                      'Payment time on receipt',
+                      'Время платежа из чека',
+                    )
+                  : '${MaterialLocalizations.of(context).formatMediumDate(_paidAt!)} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(_paidAt!))} (UTC${_paidAt!.timeZoneOffset.isNegative ? '-' : '+'}${_paidAt!.timeZoneOffset.inHours.abs()}:${(_paidAt!.timeZoneOffset.inMinutes.abs() % 60).toString().padLeft(2, '0')})',
+            ),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('pickTopupReceipt'),
+            onPressed:
+                _discarding ||
+                    _attemptLocked ||
+                    _sending ||
+                    _picking ||
+                    _paymentSubmitted
+                ? null
+                : _pick,
+            icon: const Icon(Icons.receipt_long),
+            label: Text(lt('Chekni tanlash', 'Choose receipt', 'Выбрать чек')),
+          ),
+          if (_receiptPickPending && !_picking)
+            Text(
+              lt(
+                'Chek tanlash yakunlanmagan. Oldingi qoralama saqlandi; yuborishdan oldin chekni qayta tanlang.',
+                'Receipt selection was interrupted. Your previous draft is retained; choose the receipt again before submitting.',
+                'Выбор чека прерван. Предыдущий черновик сохранён; перед отправкой выберите чек заново.',
+              ),
+              key: const ValueKey('receiptPickInterrupted'),
+            ),
+          if (_receipt != null)
+            Image.memory(
+              _receipt!,
+              height: 160,
+              semanticLabel: lt(
+                'Tanlangan chek',
+                'Selected receipt',
+                'Выбранный чек',
+              ),
+              errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+            ),
+          CheckboxListTile(
+            key: const ValueKey('nonRefundableConsent'),
+            contentPadding: EdgeInsets.zero,
+            value: _accepted,
+            onChanged: _sending || _paymentSubmitted
+                ? null
+                : (value) => setState(() => _accepted = value == true),
+            title: Text(
+              lt(
+                'Ishlatilmagan balans qaytarilmasligini tushundim va roziman.',
+                'I understand and accept that unused balance is non-refundable.',
+                'Я понимаю и принимаю, что неиспользованный баланс не возвращается.',
+              ),
+            ),
+          ),
+          FilledButton(
+            key: const ValueKey('submitTopup'),
+            onPressed:
+                !_accepted ||
+                    _receipt == null ||
+                    _receiptPickPending ||
+                    _sending ||
+                    _picking
+                ? null
+                : _submit,
+            child: _sending
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : null,
+                : Text(
+                    _paymentSubmitted
+                        ? lt(
+                            'Chek yuborildi — qoralamani tozalash',
+                            'Receipt sent — clear draft',
+                            'Чек отправлен — удалить черновик',
+                          )
+                        : lt(
+                            'Chekni tekshirishga yuborish',
+                            'Submit receipt for review',
+                            'Отправить чек на проверку',
+                          ),
+                  ),
           ),
+        ],
+      ]),
+      if (!_editing) ...[
+        _section([
+          Text(
+            lt(
+              'To‘ldirish so‘rovlari',
+              'Top-up requests',
+              'Заявки на пополнение',
+            ),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (_topups.isEmpty)
+            Text(
+              lt(
+                'Hozircha to‘ldirish so‘rovlari yo‘q.',
+                'No top-up requests yet.',
+                'Заявок на пополнение пока нет.',
+              ),
+            ),
+          for (final row in _topups) ...[
+            ListTile(
+              title: Text(walletMoney(row['amountMinor'] as int)),
+              subtitle: Text(
+                [
+                  _status(row['status']),
+                  if (row['reviewReason'] != null) row['reviewReason'],
+                ].join(' · '),
+              ),
+              onTap: () => _navigate(
+                MaterialPageRoute<void>(
+                  builder: (_) => TopupHistoryPage(
+                    api: _api!,
+                    topupId: row['id'] as String,
+                  ),
+                ),
+              ),
+              trailing: const Icon(Icons.history),
+            ),
+            if (row['status'] == 'needs_info' || row['status'] == 'rejected')
+              TextButton(
+                key: ValueKey('amendTopup-${row['id']}'),
+                onPressed: () async {
+                  final result = await _navigate<bool>(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          WalletPage(api: _api, topupId: row['id'] as String),
+                    ),
+                  );
+                  if (mounted && _current && result == true) await _load();
+                },
+                child: Text(
+                  lt(
+                    'Chekni to‘ldirib qayta yuborish',
+                    'Clarify and resubmit',
+                    'Уточнить и отправить повторно',
+                  ),
+                ),
+              ),
+          ],
+          if (_nextCursor != null)
+            TextButton(
+              onPressed: _moreLoading ? null : _more,
+              child: Text(lt('Yana yuklash', 'Load more', 'Загрузить ещё')),
+            ),
+        ]),
+        _section([
+          Text(
+            lt('Balans harakatlari', 'Balance history', 'История баланса'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if ((wallet['entries'] as List).isEmpty)
+            Text(
+              lt(
+                'Balans tarixi hozircha bo‘sh.',
+                'No balance transactions yet.',
+                'Операций по балансу пока нет.',
+              ),
+            ),
+          for (final row in wallet['entries'] as List)
+            ListTile(
+              title: Text(walletMoney(row['amountMinor'] as int)),
+              subtitle: Text(
+                row['kind'] == 'topup_correction'
+                    ? '${lt('Tushum tuzatishi', 'Top-up correction', 'Корректировка пополнения')}: ${row['reason']}'
+                    : row['reason'] as String,
+              ),
+              onTap:
+                  row['kind'] == 'topup_correction' && row['topupId'] is String
+                  ? () => _navigate(
+                      MaterialPageRoute<void>(
+                        builder: (_) => TopupHistoryPage(
+                          api: _api!,
+                          topupId: row['topupId'] as String,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+        ]),
       ],
     ];
   }

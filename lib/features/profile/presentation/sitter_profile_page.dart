@@ -2,6 +2,7 @@ import '../../customer/presentation/customer_session_boundary.dart'
     show RebuildOnSessionChange;
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import 'package:momiq_app/core/widgets/owned_dialogs.dart';
+import 'package:momiq_app/core/widgets/accessible_time_picker.dart';
 import '../../customer/data/customer_api.dart';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
 import 'dart:convert';
@@ -659,11 +660,32 @@ class _SitterProfilePageState extends State<SitterProfilePage>
                                       if (!_current) return;
                                       final value =
                                           await showOwnedDialog<TimeOfDay>(
-                                            builder: (_) => TimePickerDialog(
-                                              initialTime: start
-                                                  ? _start
-                                                  : _end,
-                                            ),
+                                            builder: (context) =>
+                                                MediaQuery.textScalerOf(
+                                                      context,
+                                                    ).scale(16) >
+                                                    24
+                                                ? AccessibleTimePicker(
+                                                    initialTime: start
+                                                        ? _start
+                                                        : _end,
+                                                    helpText: start
+                                                        ? tr(
+                                                            'Boshlanish',
+                                                            'Start',
+                                                            'Начало',
+                                                          )
+                                                        : tr(
+                                                            'Tugash',
+                                                            'End',
+                                                            'Окончание',
+                                                          ),
+                                                  )
+                                                : TimePickerDialog(
+                                                    initialTime: start
+                                                        ? _start
+                                                        : _end,
+                                                  ),
                                           );
                                       if (value != null && _current) {
                                         setState(() {

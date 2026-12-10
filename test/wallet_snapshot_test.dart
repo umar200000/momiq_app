@@ -346,11 +346,23 @@ void main() {
       );
       await t.pumpAndSettle();
       await t.scrollUntilVisible(find.text('Yana yuklash'), 400);
+      await t.pumpAndSettle();
+      await Scrollable.ensureVisible(
+        t.element(find.text('Yana yuklash')),
+        alignment: .5,
+      );
+      await t.pumpAndSettle();
       await t.tap(find.text('Yana yuklash'));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
+      expect(api.cursors, hasLength(1));
       expect(find.text('Yana yuklash'), findsOneWidget);
       api.repeatedPage = false;
+      await Scrollable.ensureVisible(
+        t.element(find.text('Yana yuklash')),
+        alignment: .5,
+      );
+      await t.pumpAndSettle();
       await t.tap(find.text('Yana yuklash'));
       await t.pumpAndSettle();
       expect(api.cursors.length, 2);

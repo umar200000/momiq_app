@@ -120,6 +120,43 @@ void main() {
     }
     await t.pumpWidget(const SizedBox());
   });
+  for (final notifications in [true, false]) {
+    testWidgets(
+      'profile opens the requested settings section: notifications=$notifications',
+      (t) async {
+        final s = await store();
+        await open(t, CustomerHomePage(store: s));
+        await t.tap(find.byKey(const ValueKey('customerNav-3')));
+        await t.pumpAndSettle();
+        final menu = find.text(notifications ? 'Bildirishnomalar' : 'Til');
+        await t.scrollUntilVisible(
+          menu,
+          240,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await Scrollable.ensureVisible(t.element(menu), alignment: .5);
+        await t.pumpAndSettle();
+        await t.tap(menu);
+        await t.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('customerNotice-orders')),
+          notifications ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('customerLanguage-uz')),
+          notifications ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text(notifications ? 'Bildirishnomalar' : 'Til'),
+          findsOneWidget,
+        );
+        expect(t.takeException(), isNull);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        expect(find.byKey(const ValueKey('customerNav-3')), findsOneWidget);
+      },
+    );
+  }
   testWidgets('sitter search returns empty and matching results', (t) async {
     final s = await store();
     await open(t, CustomerSearchPage(store: s));

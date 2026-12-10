@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../../core/widgets/section_surface.dart';
 import 'booking_source_boundary.dart';
 import 'booking_draft_recovery.dart';
 import '../../support/support_page.dart';
@@ -141,8 +143,10 @@ class _BookingInboxState extends State<_BookingInbox> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 16),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (final bucket in [
                       'all',
@@ -199,34 +203,66 @@ class _BookingInboxState extends State<_BookingInbox> {
                     key: const ValueKey('bookingInboxError'),
                   ),
                 if (!c.loading && c.error == null && c.items.isEmpty)
-                  Text(
-                    lt(
-                      'Hozircha buyurtmalar yo‘q',
-                      'No bookings yet',
-                      'Заказов пока нет',
+                  SectionSurface(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        lt(
+                          'Hozircha buyurtmalar yo‘q',
+                          'No bookings yet',
+                          'Заказов пока нет',
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
                 for (final item in c.items)
-                  Card(
+                  SectionSurface(
+                    padding: EdgeInsets.zero,
                     child: ListTile(
                       key: ValueKey('booking-${item['id']}'),
-                      leading: const Icon(Icons.pets),
-                      title: Text(bookingStateLabel(item['status'])),
-                      subtitle: Text(
-                        [
-                          '#${(item['id'] as String).substring(0, 8)}',
-                          if (item['peerName'] != null)
-                            '${item['peerName']} · ${bookingServiceLabel(item['service'])}',
-                          if (item['startsAt'] != null)
-                            bookingTime(item['startsAt']),
-                          if (item['pets'] is List)
-                            (item['pets'] as List)
-                                .map((p) => p['name'])
-                                .where((name) => name != null && name != '')
-                                .join(', '),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      title: Text(
+                        bookingStateLabel(item['status']),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 10),
+                          for (final line in [
+                            if (item['peerName'] != null)
+                              '${item['peerName']} · ${bookingServiceLabel(item['service'])}',
+                            if (item['startsAt'] != null)
+                              bookingTime(item['startsAt']),
+                            if (item['pets'] is List)
+                              (item['pets'] as List)
+                                  .map((p) => p['name'])
+                                  .where((name) => name != null && name != '')
+                                  .join(', '),
+                          ].where((s) => s.isNotEmpty))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Text(line),
+                            ),
+                          const SizedBox(height: 4),
                           if (item['serviceTotalMinor'] is int)
-                            bookingMoney(item['serviceTotalMinor']),
-                        ].where((s) => s.isNotEmpty).join('\n'),
+                            Text(
+                              bookingMoney(item['serviceTotalMinor']),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
+                            ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '#${(item['id'] as String).substring(0, 8)}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
                       ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () async {
@@ -298,6 +334,7 @@ class _BookingDetailPage extends StatefulWidget {
 
 class _BookingDetailPageState extends State<_BookingDetailPage>
     with OwnedDialogs<_BookingDetailPage> {
+  Timer? refreshTimer;
   bool get live => mounted && c.live;
 
   Future<T?> navigate<T>(Route<T> route) async {
@@ -349,10 +386,20 @@ class _BookingDetailPageState extends State<_BookingDetailPage>
   void initState() {
     super.initState();
     c.load();
+    refreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (live &&
+          !confirming &&
+          c.pending == null &&
+          (ModalRoute.of(context)?.isCurrent ?? false) &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        c.load();
+      }
+    });
   }
 
   @override
   void dispose() {
+    refreshTimer?.cancel();
     if (widget.controller == null) c.dispose();
     super.dispose();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -524,6 +571,8 @@ class _BookingDetailPageState extends State<_BookingDetailPage>
       context.dependOnInheritedWidgetOfExactType<AppLanguage>();
       if (!c.live) return bookingSourceExpired();
       final b = c.booking, s = b?['snapshot'], p = s?['price'];
+      final beforeStart =
+          s != null && DateTime.now().isBefore(DateTime.parse(s['startsAt']));
       final locked = !c.ready || c.loading || c.sending || c.pending != null;
       return Scaffold(
         appBar: AppBar(
@@ -542,11 +591,17 @@ class _BookingDetailPageState extends State<_BookingDetailPage>
             if (c.loading || c.sending) const LinearProgressIndicator(),
             if (c.error != null)
               Text(
-                lt(
-                  'Buyurtma holatini yuklash yoki saqlash amalga oshmadi. Qayta urinib ko‘ring.',
-                  'Could not load or save the booking status. Please retry.',
-                  'Не удалось загрузить или сохранить статус заказа. Повторите попытку.',
-                ),
+                c.actionRejected
+                    ? lt(
+                        'Amal rad etildi. Buyurtma shartlari yoki holati o‘zgargan. Yangilab tekshiring; boshqa amallardan foydalanishingiz mumkin.',
+                        'Action declined. Booking conditions or status changed. Refresh to check; other actions remain available.',
+                        'Действие отклонено. Условия или статус заказа изменились. Обновите данные; другие действия доступны.',
+                      )
+                    : lt(
+                        'Buyurtma holatini yuklash yoki saqlash amalga oshmadi. Qayta urinib ko‘ring.',
+                        'Could not load or save the booking status. Please retry.',
+                        'Не удалось загрузить или сохранить статус заказа. Повторите попытку.',
+                      ),
                 key: const ValueKey('bookingActionError'),
               ),
             if (c.invalidDraft)
@@ -758,6 +813,14 @@ class _BookingDetailPageState extends State<_BookingDetailPage>
                 ],
               ],
               if (['accepted', 'active'].contains(b['status'])) ...[
+                if (b['status'] == 'accepted' && beforeStart)
+                  Text(
+                    lt(
+                      'Xizmatni ${bookingTime(s['startsAt'])} dan boshlab tasdiqlash mumkin.',
+                      'Service start can be confirmed from ${bookingTime(s['startsAt'])}.',
+                      'Начало услуги можно подтвердить с ${bookingTime(s['startsAt'])}.',
+                    ),
+                  ),
                 for (final action in [
                   b['status'] == 'accepted' ? 'start' : 'complete',
                 ])
@@ -772,7 +835,9 @@ class _BookingDetailPageState extends State<_BookingDetailPage>
                   else
                     FilledButton(
                       key: ValueKey('confirmBooking-$action'),
-                      onPressed: locked ? null : () => act(action),
+                      onPressed: locked || (action == 'start' && beforeStart)
+                          ? null
+                          : () => act(action),
                       child: Text(
                         action == 'start'
                             ? lt(

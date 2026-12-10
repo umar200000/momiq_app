@@ -124,6 +124,8 @@ void main() {
           maxScrolls: 30,
           scrollable: find.byType(Scrollable).first,
         );
+        await t.ensureVisible(button);
+        await t.pumpAndSettle();
         await t.tap(button);
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);

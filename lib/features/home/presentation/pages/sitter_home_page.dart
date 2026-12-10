@@ -1,4 +1,6 @@
+import '../../../../core/widgets/section_surface.dart';
 import '../../../support/support_page.dart';
+import '../../../onboarding/presentation/widgets/sitter_application_card.dart';
 import '../../../auth/presentation/role_switch_tile.dart';
 import 'sitter_dashboard.dart';
 import '../../../chat/presentation/conversation_page.dart';
@@ -47,6 +49,7 @@ class _SitterHomePageState extends State<SitterHomePage> {
   CustomerApi? _profileApi;
   late final int _profileSession;
   int _profileLoad = 0;
+  Map<String, dynamic>? _application;
   bool get _profileCurrent =>
       mounted &&
       _profileSession == CustomerApi.sessionVersion &&
@@ -84,6 +87,9 @@ class _SitterHomePageState extends State<SitterHomePage> {
         if (!current()) return;
         final profile = account['profile'];
         setState(() {
+          _application = Map<String, dynamic>.from(
+            account['sitterApplication'] as Map? ?? {},
+          );
           _firstName = profile['first'] ?? '';
           _lastName = profile['last'] ?? '';
           _profileAvatar = profile['photo'] == null
@@ -301,14 +307,6 @@ class _SitterHomePageState extends State<SitterHomePage> {
     child: child,
   );
   List<Widget> overview() => [
-    banner(
-      t('Xush kelibsiz', 'Welcome', 'Добро пожаловать'),
-      t(
-        'Yangi so‘rovlarni Buyurtmalar bo‘limida ko‘ring',
-        'View new requests in Bookings',
-        'Новые запросы — в разделе заказов',
-      ),
-    ),
     SitterDashboard(
       api: CustomerApi.active,
       onOrders: () => setState(() => _tab = 1),
@@ -331,45 +329,6 @@ class _SitterHomePageState extends State<SitterHomePage> {
   ];
   List<Widget> chats() => [const ConversationInbox()];
   List<Widget> profile() => [
-    const RoleSwitchTile(customer: true),
-    ListTile(
-      key: const ValueKey('sitterWallet'),
-      leading: const Icon(Icons.account_balance_wallet_outlined),
-      title: Text(t('Momiq balansi', 'Momiq balance', 'Баланс Momiq')),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const WalletPage())),
-    ),
-    ListTile(
-      key: const ValueKey('sitterLogoutAll'),
-      leading: const Icon(Icons.devices),
-      title: Text(
-        t(
-          'Barcha qurilmalardan chiqish',
-          'Log out on all devices',
-          'Выйти на всех устройствах',
-        ),
-      ),
-      onTap: _loggingOut ? null : () => _logout(allDevices: true),
-    ),
-    ListTile(
-      key: const ValueKey('sitterLogout'),
-      leading: ButtonProgress(
-        loading: _loggingOut,
-        child: const Icon(Icons.logout),
-      ),
-      title: Text(t('Chiqish', 'Log out', 'Выйти')),
-      onTap: _loggingOut ? null : _logout,
-    ),
-    banner(
-      t('Momiq oilasidasiz', 'Part of Momiq', 'Вы в семье Momiq'),
-      t(
-        'Mehr ulashadigan insonlar uchun.',
-        'For people who love to care.',
-        'Для тех, кто любит заботиться.',
-      ),
-      cat: true,
-    ),
     card(
       Column(
         children: [
@@ -378,6 +337,21 @@ class _SitterHomePageState extends State<SitterHomePage> {
           text(fullName, size: 21, bold: true),
           const SizedBox(height: 8),
           pill(t('Enaga', 'Pet sitter', 'Няня')),
+        ],
+      ),
+    ),
+    SectionSurface(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          ListTile(
+            key: const ValueKey('sitterWallet'),
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: Text(t('Momiq balansi', 'Momiq balance', 'Баланс Momiq')),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const WalletPage())),
+          ),
         ],
       ),
     ),
@@ -402,7 +376,7 @@ class _SitterHomePageState extends State<SitterHomePage> {
       (Icons.language_rounded, t('Til', 'Language', 'Язык')),
     ].indexed)
       Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.only(bottom: 16),
         child: Material(
           color: formSurface,
           borderRadius: BorderRadius.circular(22),
@@ -423,6 +397,39 @@ class _SitterHomePageState extends State<SitterHomePage> {
           ),
         ),
       ),
+    title(t('Hisob boshqaruvi', 'Account settings', 'Управление аккаунтом')),
+    const SectionSurface(
+      padding: EdgeInsets.zero,
+      child: RoleSwitchTile(customer: true),
+    ),
+    SectionSurface(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          ListTile(
+            key: const ValueKey('sitterLogoutAll'),
+            leading: const Icon(Icons.devices),
+            title: Text(
+              t(
+                'Barcha qurilmalardan chiqish',
+                'Log out on all devices',
+                'Выйти на всех устройствах',
+              ),
+            ),
+            onTap: _loggingOut ? null : () => _logout(allDevices: true),
+          ),
+          ListTile(
+            key: const ValueKey('sitterLogout'),
+            leading: ButtonProgress(
+              loading: _loggingOut,
+              child: const Icon(Icons.logout),
+            ),
+            title: Text(t('Chiqish', 'Log out', 'Выйти')),
+            onTap: _loggingOut ? null : _logout,
+          ),
+        ],
+      ),
+    ),
   ];
   @override
   Widget build(BuildContext context) {
@@ -436,7 +443,7 @@ class _SitterHomePageState extends State<SitterHomePage> {
     ];
     const icons = ['home', 'orders', 'listings', 'chat', 'profile'];
     return MomiqScaffold(
-      showPetVisitors: true,
+      showPetVisitors: false,
       extendBody: true,
       backgroundColor: _tab == 2 ? listingBackground : AppColors.cream,
       body: Stack(
@@ -496,7 +503,17 @@ class _SitterHomePageState extends State<SitterHomePage> {
                                 bold: true,
                               ),
                               const SizedBox(height: 3),
-                              text(fullName, size: 13, color: AppColors.brown),
+                              text(
+                                _tab == 0
+                                    ? t(
+                                        'Bugungi ishlaringiz',
+                                        'Your day at a glance',
+                                        'Ваши дела на сегодня',
+                                      )
+                                    : fullName,
+                                size: 13,
+                                color: AppColors.brown,
+                              ),
                             ],
                           ),
                         ),
@@ -537,7 +554,15 @@ class _SitterHomePageState extends State<SitterHomePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: switch (_tab) {
-                              0 => overview(),
+                              0 => [
+                                if (_profileApi != null &&
+                                    _application?['status'] != 'approved')
+                                  SitterApplicationCard(
+                                    application: _application ?? {},
+                                    onRefresh: _loadProfile,
+                                  ),
+                                ...overview(),
+                              ],
                               1 => orders(),
                               2 => [const ListingsPanel()],
                               3 => chats(),

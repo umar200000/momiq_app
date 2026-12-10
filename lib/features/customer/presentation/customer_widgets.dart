@@ -156,6 +156,13 @@ const _words = <String, List<String>>{
   'Sayr': ['Walk', 'Прогулка'],
   'Enaga bilan yozishish': ['Message sitter', 'Написать няне'],
   'Profilni tahrirlash': ['Edit profile', 'Редактировать профиль'],
+  'Mening profilim': ['My profile', 'Мой профиль'],
+  'Hayvonlar': ['Pets', 'Питомцы'],
+  'Saqlangan': ['Saved', 'Избранное'],
+  'Shaxsiy ma’lumotlar va sozlamalar': [
+    'Personal details and settings',
+    'Личные данные и настройки',
+  ],
   'Saqlangan enagalar': ['Saved sitters', 'Избранные няни'],
   'Manzillarim': ['My addresses', 'Мои адреса'],
   'Bildirishnomalar': ['Notifications', 'Уведомления'],

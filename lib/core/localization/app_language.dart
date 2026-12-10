@@ -31,6 +31,12 @@ extension Translation on BuildContext {
 }
 
 const _translations = <String, List<String>>{
+  'Qayta urinish': ['Retry', 'Повторить'],
+  'Ilova tayyorlanmoqda…': ['Preparing the app…', 'Подготовка приложения…'],
+  'Ilovani ochib bo‘lmadi. Qayta urinib ko‘ring. Ma’lumotlaringiz saqlanadi.': [
+    'Could not open the app. Please retry. Your data is preserved.',
+    'Не удалось открыть приложение. Повторите попытку. Ваши данные сохранены.',
+  ],
   'Telefon raqami yoki kod noto‘g‘ri.': [
     'Incorrect phone number or code.',
     'Неверный номер телефона или код.',

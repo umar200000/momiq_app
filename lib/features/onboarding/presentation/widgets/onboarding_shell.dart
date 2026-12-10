@@ -18,8 +18,9 @@ TextStyle profileText(double size, {bool bold = false}) => TextStyle(
 );
 
 class OnboardingShell extends StatelessWidget {
-  const OnboardingShell({super.key, required this.child});
+  const OnboardingShell({super.key, required this.child, this.trailing});
   final Widget child;
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) => MomiqScaffold(
     resizeToAvoidBottomInset: false,
@@ -80,7 +81,7 @@ class OnboardingShell extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 48),
+                      trailing ?? const SizedBox(width: 48),
                     ],
                   ),
                 ),

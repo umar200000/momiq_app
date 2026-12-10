@@ -79,6 +79,14 @@ class CustomerAvailability extends StatelessWidget {
       }
       // Missing/invalid server capacity must not become a local promise of space.
       {
+        final homeVisit = sitter['service'] == 1;
+        final hoursLabel = homeVisit
+            ? lt(
+                'Tashrif boshlanishi/tugashi',
+                'Visit start/end',
+                'Начало/окончание визита',
+              )
+            : lt('Olib kelish/ketish', 'Arrival/departure', 'Передача/возврат');
         final availability = sitter['availability'] as Map?;
         final schedule = availability?['schedule'] as Map?;
         final closed = List<String>.from(availability?['closedDates'] ?? []);
@@ -110,21 +118,33 @@ class CustomerAvailability extends StatelessWidget {
                 const SizedBox(height: 6),
                 cText(
                   schedule == null
-                      ? lt(
-                          'Olib kelish/ketish soati cheklanmagan; bronni enaga tasdiqlaydi.',
-                          'No arrival/departure hours specified; the sitter must accept the booking.',
-                          'Часы передачи и возврата не ограничены; заказ подтверждает няня.',
-                        )
-                      : '${lt('Olib kelish/ketish', 'Arrival/departure', 'Передача/возврат')}: ${[for (var i = 0; i < 7; i++)
+                      ? homeVisit
+                            ? lt(
+                                'Tashrif soati cheklanmagan; bronni enaga tasdiqlaydi.',
+                                'No visit hours specified; the sitter must accept the booking.',
+                                'Часы визита не ограничены; заказ подтверждает няня.',
+                              )
+                            : lt(
+                                'Olib kelish/ketish soati cheklanmagan; bronni enaga tasdiqlaydi.',
+                                'No arrival/departure hours specified; the sitter must accept the booking.',
+                                'Часы передачи и возврата не ограничены; заказ подтверждает няня.',
+                              )
+                      : '$hoursLabel: ${[for (var i = 0; i < 7; i++)
                           if ((schedule['days'] as List)[i] == true) days[i]].join(', ')} · ${time(schedule['start'])}–${time(schedule['end'])} (${lt('Toshkent', 'Tashkent', 'Ташкент')})',
                   size: 12,
                 ),
                 cText(
-                  lt(
-                    'Tunda qolish mumkin. Yakuniy mavjudlik bron vaqtida tekshiriladi.',
-                    'Overnight stays are allowed. Availability is checked when booking.',
-                    'Можно оставаться на ночь. Доступность проверяется при бронировании.',
-                  ),
+                  homeVisit
+                      ? lt(
+                          'Enaga sizning manzilingizga keladi. Yakuniy mavjudlik bron vaqtida tekshiriladi.',
+                          'The sitter visits your address. Availability is checked when booking.',
+                          'Няня приезжает по вашему адресу. Доступность проверяется при бронировании.',
+                        )
+                      : lt(
+                          'Tunda qolish mumkin. Yakuniy mavjudlik bron vaqtida tekshiriladi.',
+                          'Overnight stays are allowed. Availability is checked when booking.',
+                          'Можно оставаться на ночь. Доступность проверяется при бронировании.',
+                        ),
                   size: 12,
                 ),
                 if (closed.isNotEmpty)

@@ -28,6 +28,56 @@ void main() {
   }
 
   for (final language in ['uz', 'en', 'ru']) {
+    testWidgets('home visits never promise overnight boarding, $language', (
+      tester,
+    ) async {
+      AppLanguage.current.value = language;
+      for (final schedule in [
+        null,
+        {
+          'days': [true, true, true, true, true, false, false],
+          'start': 540,
+          'end': 1080,
+        },
+      ]) {
+        await open(tester, {
+          'id': 'visit',
+          'service': 1,
+          'availability': {'schedule': schedule, 'closedDates': []},
+        });
+        expect(
+          find.textContaining(
+            {
+              'uz': 'sizning manzilingizga',
+              'en': 'visits your address',
+              'ru': 'по вашему адресу',
+            }[language]!,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            {
+              'uz': 'Tunda qolish',
+              'en': 'Overnight stays',
+              'ru': 'оставаться на ночь',
+            }[language]!,
+          ),
+          findsNothing,
+        );
+        expect(
+          find.textContaining(
+            {
+              'uz': 'Olib kelish/ketish',
+              'en': 'Arrival/departure',
+              'ru': 'Передача/возврат',
+            }[language]!,
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
     testWidgets(
       'availability and schedule are localized at large text, $language',
       (tester) async {

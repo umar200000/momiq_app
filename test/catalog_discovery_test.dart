@@ -109,6 +109,9 @@ void main() {
         await t.tap(find.text(dateAction));
         await t.pumpAndSettle();
         expect(find.textContaining(validation), findsOneWidget);
+        // Unmount the previous ScaffoldMessenger and its validation snackbar.
+        // At 2x text the old snackbar otherwise covers the next form.
+        await t.pumpWidget(const SizedBox());
         await t.pumpWidget(
           frame(
             const CustomerFilterPage(
