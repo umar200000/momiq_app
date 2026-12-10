@@ -347,8 +347,14 @@ class _CustomerHomePageState extends State<CustomerHomePage>
     super.dispose();
   }
 
-  void _open(Widget page) {
-    if (_foreground) cPush(context, page);
+  Future<void> _open(Widget page) async {
+    if (!_foreground) return;
+    await cPush(context, page);
+    // Search and saved sitters share this store. Their filters and pagination
+    // must not become the home recommendations when the route is popped.
+    // Reload with the normal loading/error UI so an offline return cannot
+    // present a filtered empty result as "no sitters available".
+    if (page is CustomerSearchPage && _foreground) await _load();
   }
 
   void _search({int? service}) =>
