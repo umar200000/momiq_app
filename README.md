@@ -26,7 +26,7 @@ Credentials, signing keys, build outputs and local configuration are excluded fr
 
 ## Hosted test environment
 
-The app now defaults to `https://api.momiq.net/api`. Sign out and sign in after switching from localhost; local sessions are not migrated. Test verification code: `111111`. This is not phone ownership verification: use only test data until SMS authentication is implemented.
+The app now defaults to `https://api.momiq.cloud/api`. Sign out and sign in after switching from localhost; local sessions are not migrated. Test verification code: `111111`. This is not phone ownership verification: use only test data until SMS authentication is implemented.
 
 For localhost use `flutter run --dart-define=MOMIQ_API_URL=http://127.0.0.1:8080/api` and USB adb reverse. Run local live integration tests with the same URL override. GitHub Actions runs analysis and tests on pushes/PRs; mobile store releases/signing are not configured.
 

@@ -21,7 +21,7 @@ class CustomerApi {
     : baseUrl = baseUrl ?? configuredUrl;
   static const configuredUrl = String.fromEnvironment(
     'MOMIQ_API_URL',
-    defaultValue: 'https://api.momiq.net/api',
+    defaultValue: 'https://api.momiq.cloud/api',
   );
   static bool get enabled =>
       !Platform.environment.containsKey('FLUTTER_TEST') &&
