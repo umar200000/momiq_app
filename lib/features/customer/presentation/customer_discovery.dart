@@ -359,7 +359,11 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
               'Enaga bilan yozishish',
               () => cPush(
                 context,
-                CustomerChatPage(store: store, sitter: sitter),
+                CustomerChatPage(
+                  store: store,
+                  sitter: sitter,
+                  booking: store.openBooking(sitter['id']),
+                ),
               ),
               secondary: true,
               icon: Icons.chat_bubble_outline,

@@ -113,9 +113,38 @@ class CustomerStore extends ChangeNotifier {
   };
 
   /// The chat with a sitter opens once they accept an order for that listing.
-  bool canChat(String listing) => list('bookings').any(
-    (b) =>
-        b['sitter'] == listing && ['active', 'completed'].contains(b['status']),
+  static const _chatStatuses = ['accepted', 'active'];
+
+  /// An order's chat is open from the accepted request until the pet is
+  /// handed back or the order is cancelled.
+  bool chatOpen(String booking) => list(
+    'bookings',
+  ).any((b) => b['id'] == booking && _chatStatuses.contains(b['status']));
+
+  /// The order of this listing whose chat is open now, if any.
+  String? openBooking(String listing) {
+    for (final b in list('bookings')) {
+      if (b['sitter'] == listing && _chatStatuses.contains(b['status'])) {
+        return b['id'] as String;
+      }
+    }
+    return null;
+  }
+
+  bool canChat(String listing) => openBooking(listing) != null;
+
+  /// The messages of one order's chat, or of an operator contact.
+  List<CJson> thread({String? booking, String? sitter}) => list('messages')
+      .where(
+        (m) => booking != null
+            ? m['booking'] == booking
+            : m['booking'] == null && m['sitter'] == sitter,
+      )
+      .toList();
+
+  /// One order with the photos of both steps; the list carries only their times.
+  Future<CJson> bookingDetail(String id) async => CJson.from(
+    (await api!.request('GET', '/bookings/$id'))['booking'] as Map,
   );
 
   /// [orders] also reloads the order list, as a pull-to-refresh does.
@@ -335,7 +364,8 @@ class CustomerStore extends ChangeNotifier {
     }
     if (key == 'messages' && api != null) {
       final result = await api!.request('POST', '/messages', {
-        'sitter': value['sitter'],
+        'sitter': ?value['sitter'],
+        'booking': ?value['booking'],
         'text': value['text'] ?? '',
         'image': value['image'],
         'requestId': value['id'],
@@ -373,7 +403,7 @@ class CustomerStore extends ChangeNotifier {
                 (b) =>
                     b['sitter'] == sitter['id'] &&
                     b['sample'] != true &&
-                    ['pending', 'active'].contains(b['status']),
+                    ['pending', 'accepted', 'active'].contains(b['status']),
               )
               .toList();
     var peak = 0;
@@ -450,11 +480,13 @@ class CustomerStore extends ChangeNotifier {
     return result;
   }
 
-  Future<void> send(String sitter, String text) async {
+  /// Writes to an order's chat, or to an operator contact when [booking] is null.
+  Future<void> send(String? sitter, String text, {String? booking}) async {
     if (text.trim().isEmpty) return;
     await saveItem('messages', {
       'id': DateTime.now().microsecondsSinceEpoch.toString(),
-      'sitter': sitter,
+      'sitter': ?sitter,
+      'booking': ?booking,
       'mine': true,
       'text': text.trim(),
       'time': DateTime.now().toIso8601String(),

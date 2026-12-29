@@ -87,27 +87,26 @@ class SitterWorkStore extends ChangeNotifier {
     }
   }
 
-  /// `accept`, `reject` or `complete`.
-  Future<void> act(String id, String action) async {
-    final result = await api!.request(
-      'POST',
-      '/sitter/bookings/$id/$action',
-      {},
-    );
+  /// `accept` or `reject` a request; `receive` the pet or `handover` it back,
+  /// each confirmed with [photos] of the pet.
+  Future<void> act(String id, String action, {List<String>? photos}) async {
+    final result = await api!.request('POST', '/sitter/bookings/$id/$action', {
+      'photos': ?photos,
+    });
     if (_stale) return;
     bookings = _rows(result['bookings']);
     _changed();
   }
 
-  Future<void> send(
-    String customer,
-    String listing, {
-    String text = '',
-    String? image,
-  }) async {
+  /// One order with the photos of both steps; the list carries only their times.
+  Future<CJson> detail(String id) async => CJson.from(
+    (await api!.request('GET', '/sitter/bookings/$id'))['booking'] as Map,
+  );
+
+  /// Writes into the chat of one order.
+  Future<void> send(String booking, {String text = '', String? image}) async {
     final result = await api!.request('POST', '/sitter/messages', {
-      'customer': customer,
-      'sitter': listing,
+      'booking': booking,
       'text': text,
       'image': image,
       'requestId': DateTime.now().microsecondsSinceEpoch.toString(),
@@ -117,38 +116,33 @@ class SitterWorkStore extends ChangeNotifier {
     _changed();
   }
 
-  List<CJson> thread(String customer, String listing) => messages
-      .where((m) => m['customer'] == customer && m['sitter'] == listing)
-      .toList();
+  /// The messages of one order's chat.
+  List<CJson> thread(String booking) =>
+      messages.where((m) => m['booking'] == booking).toList();
 
-  /// The chat with a client opens once their order for this listing is accepted.
-  bool canChat(String customer, String listing) => bookings.any(
-    (b) =>
-        b['customerId'] == customer &&
-        b['sitter'] == listing &&
-        ['active', 'completed'].contains(b['status']),
+  /// An order's chat is open from the accepted request until the pet is
+  /// handed back or the order is cancelled.
+  bool canChat(String booking) => bookings.any(
+    (b) => b['id'] == booking && ['accepted', 'active'].contains(b['status']),
   );
 
-  /// One entry per client and listing, newest conversation first. An accepted
-  /// order without messages is listed too, so the sitter can write first.
+  /// The open chats, newest first: the last message of each order, or a
+  /// placeholder while nobody has written yet. Ended chats stay with their
+  /// order in the history.
   List<CJson> get threads {
-    final last = <String, CJson>{};
+    final result = <CJson>[];
     for (final b in bookings) {
-      if (['active', 'completed'].contains(b['status'])) {
-        last['${b['customerId']}|${b['sitter']}'] = {
-          'customer': b['customerId'],
-          'sitter': b['sitter'],
-          'time': b['updated'],
-          'text': '',
-          'mine': false,
-        };
-      }
+      if (!['accepted', 'active'].contains(b['status'])) continue;
+      final own = thread(b['id']);
+      result.add({
+        if (own.isEmpty) ...{'time': b['updated'], 'text': '', 'mine': false},
+        if (own.isNotEmpty) ...own.last,
+        'booking': b['id'],
+        'customer': b['customerId'],
+        'sitter': b['sitter'],
+      });
     }
-    for (final m in messages) {
-      last['${m['customer']}|${m['sitter']}'] = m;
-    }
-    return last.values.toList()
-      ..sort((a, b) => '${b['time']}'.compareTo('${a['time']}'));
+    return result..sort((a, b) => '${b['time']}'.compareTo('${a['time']}'));
   }
 
   String customerName(String id) {

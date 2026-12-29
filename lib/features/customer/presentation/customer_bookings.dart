@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'customer_widgets.dart';
+import 'booking_steps.dart';
 import 'customer_account.dart';
 import '../data/customer_api.dart';
 
@@ -16,6 +17,7 @@ String chatClosedText() => lt(
 );
 
 String bookingStatus(String status) => ct(switch (status) {
+  'accepted' => lt('Qabul qilingan', 'Accepted', 'Принят'),
   'active' => 'Parvarishda',
   'completed' => 'Tugatilgan',
   'cancelled' => 'Bekor qilingan',
@@ -32,7 +34,7 @@ class CustomerOrders extends StatefulWidget {
 class _CustomerOrdersState extends State<CustomerOrders> {
   int _tab = 0;
   bool matches(CJson b, int tab) => tab == 0
-      ? b['status'] == 'active'
+      ? ['accepted', 'active'].contains(b['status'])
       : tab == 1
       ? b['status'] == 'pending'
       : ['completed', 'cancelled'].contains(b['status']);
@@ -145,6 +147,16 @@ class _CustomerOrdersState extends State<CustomerOrders> {
                       'Bugungi parvarish',
                       () => cPush(context, CustomerCareReport(booking: b)),
                     ),
+                  if (b['status'] == 'completed' && b['review'] == null)
+                    cButton(
+                      lt('Baho qoldirish', 'Leave a review', 'Оставить отзыв'),
+                      () => cPush(
+                        context,
+                        CustomerReviewPage(store: widget.store, booking: b),
+                      ),
+                      icon: Icons.star_outline_rounded,
+                      id: 'reviewFromCard-${b['id']}',
+                    ),
                 ],
               ),
               onTap: () => cPush(
@@ -230,13 +242,22 @@ class CustomerBookingDetail extends StatelessWidget {
               cRow(Icons.checklist_outlined, 'Bugungi parvarish'),
               onTap: () => cPush(context, CustomerCareReport(booking: b)),
             ),
-          if (store.canChat(b['sitter']))
+          BookingSteps(booking: b, load: () => store.bookingDetail(id)),
+          if (store.chatOpen(id) || store.thread(booking: id).isNotEmpty)
             cButton(
-              'Enaga bilan yozishish',
+              // An ended chat stays with its order, to be read.
+              store.chatOpen(id)
+                  ? 'Enaga bilan yozishish'
+                  : lt(
+                      'Yozishmalarni ko‘rish',
+                      'View the chat',
+                      'Посмотреть переписку',
+                    ),
               () => cPush(
                 context,
                 CustomerChatPage(
                   store: store,
+                  booking: id,
                   sitter: {
                     ...sitter,
                     'id': b['sitter'],
@@ -244,7 +265,10 @@ class CustomerBookingDetail extends StatelessWidget {
                   },
                 ),
               ),
-              icon: Icons.chat_bubble_outline,
+              secondary: !store.chatOpen(id),
+              icon: store.chatOpen(id)
+                  ? Icons.chat_bubble_outline
+                  : Icons.forum_outlined,
               id: 'chatFromBooking',
             )
           else if (b['status'] == 'pending')
@@ -286,7 +310,8 @@ class CustomerBookingDetail extends StatelessWidget {
               () =>
                   cPush(context, CustomerReviewPage(store: store, booking: b)),
             ),
-          if (['pending', 'active'].contains(b['status']))
+          // Once the sitter has the pet, the order ends with the handover only.
+          if (['pending', 'accepted'].contains(b['status']))
             cButton(
               'Bekor qilish',
               store.busy ? null : () => _cancel(context),
@@ -354,6 +379,143 @@ class CustomerReviewPage extends StatefulWidget {
   State<CustomerReviewPage> createState() => _CustomerReviewPageState();
 }
 
+/// Ready phrases for a review, by the number of stars: praise for a high
+/// rating, what the sitter should improve for a low one.
+List<String> reviewSuggestions(int stars) => switch (stars) {
+  5 => [
+    lt(
+      'Hayvonimga juda mehribon bo‘ldi',
+      'Very kind to my pet',
+      'Очень заботливо отнеслась к питомцу',
+    ),
+    lt(
+      'Har kuni rasm va xabar yubordi',
+      'Sent photos and updates every day',
+      'Каждый день присылала фото и новости',
+    ),
+    lt(
+      'Uyi toza va xavfsiz',
+      'The home is clean and safe',
+      'Дома чисто и безопасно',
+    ),
+    lt(
+      'Vaqtida qabul qilib, vaqtida topshirdi',
+      'On time at pick-up and return',
+      'Приняла и вернула вовремя',
+    ),
+    lt(
+      'Hayvonim xursand va sog‘lom qaytdi',
+      'My pet came back happy and healthy',
+      'Питомец вернулся довольным и здоровым',
+    ),
+    lt(
+      'Albatta yana murojaat qilaman',
+      'I will definitely book again',
+      'Обязательно обращусь снова',
+    ),
+  ],
+  4 => [
+    lt('Parvarish yaxshi o‘tdi', 'The care went well', 'Уход прошёл хорошо'),
+    lt(
+      'Enaga e’tiborli va xushmuomala',
+      'The sitter is attentive and polite',
+      'Няня внимательная и вежливая',
+    ),
+    lt(
+      'Hayvonim sog‘lom qaytdi',
+      'My pet came back healthy',
+      'Питомец вернулся здоровым',
+    ),
+    lt(
+      'Xabarlarga biroz kech javob berdi',
+      'Replied to messages a little late',
+      'Отвечала на сообщения с небольшой задержкой',
+    ),
+    lt(
+      'Rasmlarni ko‘proq yuborsa yaxshi bo‘lardi',
+      'More photos would be nice',
+      'Хотелось бы больше фото',
+    ),
+    lt('Uy sharoiti yaxshi', 'Good home conditions', 'Хорошие условия дома'),
+  ],
+  3 => [
+    lt('Parvarish o‘rtacha bo‘ldi', 'The care was average', 'Уход был средним'),
+    lt(
+      'Kam xabar va rasm yubordi',
+      'Few messages and photos',
+      'Мало сообщений и фото',
+    ),
+    lt(
+      'Kelishilgan vaqtga kechikdi',
+      'Was late for the agreed time',
+      'Опоздала к оговорённому времени',
+    ),
+    lt(
+      'Uy sharoiti yaxshiroq bo‘lishi mumkin edi',
+      'The home could be better',
+      'Условия дома могли быть лучше',
+    ),
+    lt(
+      'Ko‘rsatmalarimga to‘liq amal qilmadi',
+      'Did not fully follow my instructions',
+      'Не полностью следовала моим указаниям',
+    ),
+    lt(
+      'Muloqot yaxshilansa yaxshi bo‘lardi',
+      'Communication could improve',
+      'Общение стоит улучшить',
+    ),
+  ],
+  2 => [
+    lt(
+      'Hayvonimga yetarli e’tibor berilmadi',
+      'My pet did not get enough attention',
+      'Питомцу уделили мало внимания',
+    ),
+    lt(
+      'Xabarlarga javob bermadi',
+      'Did not reply to messages',
+      'Не отвечала на сообщения',
+    ),
+    lt('Ancha kechikdi', 'Was very late', 'Сильно опоздала'),
+    lt('Uy toza emas edi', 'The home was not clean', 'Дома было не убрано'),
+    lt(
+      'Ko‘rsatmalarimga amal qilmadi',
+      'Did not follow my instructions',
+      'Не следовала моим указаниям',
+    ),
+    lt(
+      'Hayvonim stressda qaytdi',
+      'My pet came back stressed',
+      'Питомец вернулся в стрессе',
+    ),
+  ],
+  _ => [
+    lt(
+      'Hayvonim yomon ahvolda qaytdi',
+      'My pet came back in a bad state',
+      'Питомец вернулся в плохом состоянии',
+    ),
+    lt(
+      'Enaga qo‘pol muomala qildi',
+      'The sitter was rude',
+      'Няня вела себя грубо',
+    ),
+    lt(
+      'Umuman aloqaga chiqmadi',
+      'Could not be reached at all',
+      'Вообще не выходила на связь',
+    ),
+    lt(
+      'Uy sharoiti xavfli edi',
+      'The home was unsafe',
+      'Условия дома были небезопасны',
+    ),
+    lt('Kelishuvni buzdi', 'Broke the agreement', 'Нарушила договорённость'),
+    lt('Tavsiya qilmayman', 'I do not recommend', 'Не рекомендую'),
+  ],
+};
+
 class _CustomerReviewPageState extends State<CustomerReviewPage> {
   late int _stars = widget.booking['review']?['stars'] ?? 5;
   late final _text = TextEditingController(
@@ -370,11 +532,46 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
         _text.text.trim(),
       );
       if (mounted) Navigator.pop(context);
-    } catch (_) {
-      if (mounted) cNotice(context, 'Fikr saqlanmadi.');
+    } catch (e) {
+      if (mounted) {
+        cNotice(
+          context,
+          e is CustomerApiException ? e.message : 'Fikr saqlanmadi.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  List<String> get _sentences => _text.text
+      .split('.')
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .toList();
+
+  /// A tap writes the phrase into the review; a second tap takes it out.
+  void _toggle(String phrase) {
+    final parts = _sentences;
+    parts.contains(phrase) ? parts.remove(phrase) : parts.add(phrase);
+    final text = parts.isEmpty ? '' : '${parts.join('. ')}.';
+    setState(
+      () => _text.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
+    );
+  }
+
+  /// Phrases picked for another rating no longer fit, so they leave the text.
+  void _rate(int stars) {
+    if (stars == _stars) return;
+    final old = reviewSuggestions(_stars);
+    final kept = _sentences.where((part) => !old.contains(part)).toList();
+    setState(() {
+      _stars = stars;
+      _text.text = kept.isEmpty ? '' : '${kept.join('. ')}.';
+    });
   }
 
   @override
@@ -390,6 +587,7 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
       'Fikrni yuborish',
       _saving ? null : _save,
       loading: _saving,
+      id: 'sendReview',
     ),
     children: [
       cCard(cRow(Icons.person_outline, bookingSitterName(widget.booking))),
@@ -400,8 +598,9 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
           for (var i = 1; i <= 5; i++)
             Expanded(
               child: IconButton(
+                key: ValueKey('reviewStar-$i'),
                 tooltip: '$i',
-                onPressed: () => setState(() => _stars = i),
+                onPressed: () => _rate(i),
                 icon: Icon(
                   i <= _stars ? Icons.star_rounded : Icons.star_outline_rounded,
                   color: listingGold,
@@ -411,8 +610,42 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
             ),
         ],
       ),
-      const SizedBox(height: 24),
-      cField(_text, 'Fikringiz (ixtiyoriy)', lines: 5),
+      const SizedBox(height: 18),
+      cText(
+        _stars >= 4
+            ? lt(
+                'Sizga nima yoqdi?',
+                'What did you like?',
+                'Что вам понравилось?',
+              )
+            : lt(
+                'Enaga nimani yaxshilashi kerak?',
+                'What should the sitter improve?',
+                'Что няне стоит улучшить?',
+              ),
+        bold: true,
+        size: 15,
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final (i, phrase) in reviewSuggestions(_stars).indexed)
+            FilterChip(
+              key: ValueKey('reviewPhrase-$i'),
+              label: Text(phrase, style: const TextStyle(fontSize: 12)),
+              selected: _sentences.contains(phrase),
+              onSelected: (_) => _toggle(phrase),
+              showCheckmark: false,
+              backgroundColor: listingSurface,
+              selectedColor: const Color(0xFFF1D28E),
+              side: const BorderSide(color: listingBorder),
+            ),
+        ],
+      ),
+      const SizedBox(height: 18),
+      cField(_text, 'Fikringiz (ixtiyoriy)', lines: 5, id: 'reviewText'),
     ],
   );
 }
@@ -596,36 +829,46 @@ class _CustomerChatListState extends State<CustomerChatList> {
     listenable: widget.store,
     builder: (context, _) {
       final all = widget.store.list('messages');
-      // Existing threads, plus accepted orders whose chat has not started yet.
-      final names = <String, String>{};
-      for (final b in widget.store.list('bookings')) {
-        names['${b['sitter']}'] = bookingSitterName(b);
-      }
-      final ids = {
-        ...all
-            .map((m) => m['sitter'])
-            .whereType<String>()
-            .where((id) => id.isNotEmpty),
-        ...names.keys.where(widget.store.canChat),
-      }.toList();
-      CJson sitterOf(String id) {
-        final found = customerSitter(id);
-        return found['unavailable'] == true && names[id] != null
-            ? {...found, 'name': names[id]}
-            : found;
+      // One row per order whose chat is open, plus operator contacts. An ended
+      // chat stays with its order in the history.
+      final threads = <CJson>[
+        for (final b in widget.store.list('bookings'))
+          if (widget.store.chatOpen(b['id']))
+            {
+              'booking': b['id'],
+              'about': bookingPetNames(b),
+              'sitter': {
+                ...customerSitter(b['sitter']),
+                'id': b['sitter'],
+                'name': bookingSitterName(b),
+                'service': b['service'],
+              },
+              'messages': widget.store.thread(booking: b['id']),
+              'time': b['updated'],
+            },
+        for (final id in {
+          for (final m in all)
+            if (m['booking'] == null && !'${m['sitter']}'.contains('.'))
+              '${m['sitter']}',
+        })
+          {
+            'sitter': customerSitter(id),
+            'messages': widget.store.thread(sitter: id),
+          },
+      ];
+      DateTime lastTime(CJson t) {
+        final own = t['messages'] as List<CJson>;
+        return DateTime.tryParse(
+              '${own.isEmpty ? t['time'] : own.last['time']}',
+            ) ??
+            DateTime(2000);
       }
 
-      DateTime lastTime(String id) =>
-          all.where((m) => m['sitter'] == id).isEmpty
-          ? DateTime(2000)
-          : DateTime.tryParse(
-                  '${all.lastWhere((m) => m['sitter'] == id)['time'] ?? ''}',
-                ) ??
-                DateTime(2000);
-      ids.sort((a, b) => lastTime(b).compareTo(lastTime(a)));
-      final visible = ids
+      threads.sort((a, b) => lastTime(b).compareTo(lastTime(a)));
+      final ids = threads;
+      final visible = threads
           .where(
-            (id) => '${sitterOf(id)['name']}'.toLowerCase().contains(
+            (t) => '${t['sitter']['name']}'.toLowerCase().contains(
               _query.toLowerCase(),
             ),
           )
@@ -681,14 +924,17 @@ class _CustomerChatListState extends State<CustomerChatList> {
                 ],
               ),
             ),
-          for (final id in visible)
+          for (final thread in visible)
             Builder(
               builder: (context) {
-                final sitter = sitterOf(id);
-                final messages = all.where((m) => m['sitter'] == id).toList();
+                final sitter = CJson.from(thread['sitter'] as Map);
+                final messages = thread['messages'] as List<CJson>;
                 final last = messages.isEmpty ? null : messages.last;
                 return cCard(
                   Row(
+                    key: ValueKey(
+                      'customerThread-${thread['booking'] ?? sitter['id']}',
+                    ),
                     children: [
                       ClipOval(
                         child: SitterPortrait(index: sitter['photo'], size: 54),
@@ -722,7 +968,10 @@ class _CustomerChatListState extends State<CustomerChatList> {
                             ),
                             const SizedBox(height: 7),
                             cText(
-                              _chatService(sitter),
+                              [
+                                ct(_chatService(sitter)),
+                                if (thread['about'] != null) thread['about'],
+                              ].join(' · '),
                               size: 11,
                               color: listingGold,
                             ),
@@ -746,7 +995,11 @@ class _CustomerChatListState extends State<CustomerChatList> {
                   ),
                   onTap: () => cPush(
                     context,
-                    CustomerChatPage(store: widget.store, sitter: sitter),
+                    CustomerChatPage(
+                      store: widget.store,
+                      sitter: sitter,
+                      booking: thread['booking'] as String?,
+                    ),
                   ),
                 );
               },
@@ -775,9 +1028,13 @@ class CustomerChatPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.sitter,
+    this.booking,
   });
   final CustomerStore store;
   final CJson sitter;
+
+  /// The order this chat belongs to; null for an operator contact.
+  final String? booking;
   @override
   State<CustomerChatPage> createState() => _CustomerChatPageState();
 }
@@ -787,7 +1044,21 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
   final _scroll = ScrollController();
   bool _sending = false;
   int _shown = 0;
-  bool get _open => widget.store.canChat(widget.sitter['id']);
+  bool get _open => widget.booking == null
+      ? !'${widget.sitter['id']}'.contains('.')
+      : widget.store.chatOpen(widget.booking!);
+
+  /// The order is finished or cancelled: its chat can only be read.
+  bool get _ended =>
+      widget.booking != null &&
+      !_open &&
+      widget.store
+          .list('bookings')
+          .any((b) => b['id'] == widget.booking && b['status'] != 'pending');
+  List<CJson> get _messages => widget.store.thread(
+    booking: widget.booking,
+    sitter: widget.sitter['id'] as String?,
+  );
 
   /// Keeps the newest message in view when one arrives or is sent.
   void _follow(int count) {
@@ -805,7 +1076,11 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
     final message = _text.text;
     setState(() => _sending = true);
     try {
-      await widget.store.send(widget.sitter['id'], message);
+      await widget.store.send(
+        widget.booking == null ? widget.sitter['id'] as String? : null,
+        message,
+        booking: widget.booking,
+      );
       if (mounted) {
         _text.clear();
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -843,7 +1118,8 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
       final bytes = await picked.readAsBytes();
       await widget.store.saveItem('messages', {
         'id': DateTime.now().microsecondsSinceEpoch.toString(),
-        'sitter': widget.sitter['id'],
+        if (widget.booking == null) 'sitter': widget.sitter['id'],
+        'booking': ?widget.booking,
         'mine': true,
         'text': '',
         'image': base64Encode(bytes),
@@ -867,12 +1143,7 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
     builder: (context, _) {
-      _follow(
-        widget.store
-            .list('messages')
-            .where((m) => m['sitter'] == widget.sitter['id'])
-            .length,
-      );
+      _follow(_messages.length);
       return _page(context);
     },
   );
@@ -916,8 +1187,13 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
             ),
           Padding(
             padding: const EdgeInsets.all(10),
+            key: const ValueKey('customerChatState'),
             child: cText(
-              _open ? 'Enaga bilan suhbat' : chatClosedText(),
+              _open
+                  ? 'Enaga bilan suhbat'
+                  : _ended
+                  ? chatEndedText()
+                  : chatClosedText(),
               size: 11,
             ),
           ),
@@ -930,9 +1206,7 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (!widget.store
-                      .list('messages')
-                      .any((m) => m['sitter'] == widget.sitter['id']))
+                  if (_messages.isEmpty && !_ended)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 40),
                       child: cCard(
@@ -953,10 +1227,7 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
                         ),
                       ),
                     ),
-                  for (final m
-                      in widget.store
-                          .list('messages')
-                          .where((m) => m['sitter'] == widget.sitter['id']))
+                  for (final m in _messages)
                     Align(
                       alignment: m['mine'] == true
                           ? Alignment.centerRight
@@ -1016,49 +1287,51 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
               ),
             ),
           ),
-          Container(
-            margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: listingSurface,
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: listingBorder),
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: _sending || !_open ? null : _attach,
-                  tooltip: 'Rasm yuborish',
-                  icon: const Icon(
-                    Icons.add_photo_alternate_outlined,
-                    color: listingGold,
-                  ),
-                ),
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('customerChatInput'),
-                    controller: _text,
-                    enabled: _open,
-                    minLines: 1,
-                    maxLines: 4,
-                    decoration: const InputDecoration(
-                      hintText: 'Xabar yozing...',
-                      border: InputBorder.none,
+          // An ended chat is read-only: there is nothing to type into.
+          if (!_ended)
+            Container(
+              margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: listingSurface,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: listingBorder),
+              ),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: _sending || !_open ? null : _attach,
+                    tooltip: 'Rasm yuborish',
+                    icon: const Icon(
+                      Icons.add_photo_alternate_outlined,
+                      color: listingGold,
                     ),
                   ),
-                ),
-                IconButton.filled(
-                  onPressed: _sending || !_open ? null : _send,
-                  style: IconButton.styleFrom(backgroundColor: listingGold),
-                  icon: ButtonProgress(
-                    loading: _sending,
-                    child: const Icon(Icons.send_outlined),
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('customerChatInput'),
+                      controller: _text,
+                      enabled: _open,
+                      minLines: 1,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        hintText: 'Xabar yozing...',
+                        border: InputBorder.none,
+                      ),
+                    ),
                   ),
-                  key: const ValueKey('customerChatSend'),
-                ),
-              ],
+                  IconButton.filled(
+                    onPressed: _sending || !_open ? null : _send,
+                    style: IconButton.styleFrom(backgroundColor: listingGold),
+                    icon: ButtonProgress(
+                      loading: _sending,
+                      child: const Icon(Icons.send_outlined),
+                    ),
+                    key: const ValueKey('customerChatSend'),
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     ),

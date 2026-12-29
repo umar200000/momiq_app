@@ -107,7 +107,7 @@ void main() {
       // The chat is closed for both sides until the sitter accepts.
       expect(store.canChat(listing), isFalse);
       await expectLater(
-        store.send(listing, 'Salom'),
+        store.send(null, 'Salom', booking: id),
         throwsA(isA<CustomerApiException>()),
       );
 
@@ -119,27 +119,58 @@ void main() {
       expect(work.bookings.single['customer']['first'], 'Sinov');
       expect(work.threads, isEmpty);
       final customerId = work.bookings.single['customerId'] as String;
-      expect(work.canChat(customerId, listing), isFalse);
+      expect(work.canChat(id), isFalse);
       await expectLater(
-        work.send(customerId, listing, text: 'Erta'),
+        work.send(id, text: 'Erta'),
         throwsA(isA<CustomerApiException>()),
       );
       await work.act(id, 'accept');
-      expect(work.bookings.single['status'], 'active');
+      expect(work.bookings.single['status'], 'accepted');
       // An accepted order is listed as a chat before anyone has written.
-      expect(work.canChat(customerId, listing), isTrue);
+      expect(work.canChat(id), isTrue);
       expect(work.threads.single['customer'], customerId);
       expect(work.customerName(customerId), 'Sinov Mijoz');
       // An ordinary poll, as the timer runs it, must bring the news.
       await store.refreshRemote();
       expect(store.canChat(listing), isTrue);
-      await store.send(listing, 'Salom');
+      expect(store.openBooking(listing), id);
+      await store.send(null, 'Salom', booking: id);
       await work.refresh();
       expect(work.threads.single['text'], 'Salom');
-      await work.send(customerId, listing, text: 'Xush kelibsiz');
-      expect(work.thread(customerId, listing).last['mine'], isTrue);
-      await work.act(id, 'complete');
+      await work.send(id, text: 'Xush kelibsiz');
+      expect(work.thread(id).last['mine'], isTrue);
+
+      // The sitter takes the pet and hands it back, each with a photo.
+      final shot = image('momiq_wordmark.png');
+      await expectLater(
+        work.act(id, 'receive'),
+        throwsA(isA<CustomerApiException>()),
+      );
+      await work.act(id, 'receive', photos: [shot]);
+      expect(work.bookings.single['status'], 'active');
+      expect(work.bookings.single['received']['count'], 1);
+      expect(work.canChat(id), isTrue);
+      await store.refreshRemote();
+      expect(store.list('bookings').single['status'], 'active');
+      expect((await store.bookingDetail(id))['received']['photos'], [shot]);
+      await work.act(id, 'handover', photos: [shot, shot]);
       expect(work.bookings.single['status'], 'completed');
+      expect((await work.detail(id))['returned']['photos'], [shot, shot]);
+      // The handover ends the chat for both; it stays readable with the order.
+      expect(work.canChat(id), isFalse);
+      expect(work.threads, isEmpty);
+      expect(work.thread(id).length, 2);
+      await expectLater(
+        work.send(id, text: 'Kech'),
+        throwsA(isA<CustomerApiException>()),
+      );
+      await store.refreshRemote();
+      expect(store.chatOpen(id), isFalse);
+      expect(store.thread(booking: id).length, 2);
+      await expectLater(
+        store.send(null, 'Kech', booking: id),
+        throwsA(isA<CustomerApiException>()),
+      );
 
       await store.review(id, 5, 'TEST zo‘r');
       expect(store.list('bookings').single['review']['stars'], 5);

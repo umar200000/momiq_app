@@ -5,13 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
+import 'package:momiq_app/core/widgets/swipe_to_confirm.dart';
 
 import '../../customer/data/customer_api.dart';
+import '../../customer/presentation/booking_steps.dart';
 import '../../customer/presentation/customer_passport_photo.dart';
 import '../../customer/presentation/customer_widgets.dart';
 import '../data/sitter_work_store.dart';
 
 String sitterBookingStatus(String status) => switch (status) {
+  'accepted' => lt('Qabul qilingan', 'Accepted', 'Принят'),
   'active' => lt('Parvarishda', 'In care', 'На передержке'),
   'completed' => lt('Tugatilgan', 'Completed', 'Завершён'),
   'cancelled' => lt('Bekor qilingan', 'Cancelled', 'Отменён'),
@@ -22,6 +25,16 @@ String sitterClientName(CJson booking) {
   final c = booking['customer'] as Map? ?? {};
   final name = '${c['first'] ?? ''} ${c['last'] ?? ''}'.trim();
   return name.isEmpty ? lt('Mijoz', 'Client', 'Клиент') : name;
+}
+
+/// Tells apart several chats with one client: the service and the pets.
+String sitterChatTitle(SitterWorkStore store, String booking) {
+  for (final b in store.bookings) {
+    if (b['id'] == booking) {
+      return '${ct(customerServices[b['service']])} · ${bookingPetNames(b)}';
+    }
+  }
+  return '';
 }
 
 /// Service of a listing id such as `<user>.homeVisit`.
@@ -74,15 +87,19 @@ Future<bool> _confirm(BuildContext context, String question) async =>
     ) ??
     false;
 
-/// Accept / reject for a request, finish for an order in care.
+/// Accept / reject for a request; for an accepted order, taking the pet and
+/// handing it back. Those two are confirmed with photos on the order's page,
+/// so a card only leads there.
 class SitterOrderActions extends StatefulWidget {
   const SitterOrderActions({
     super.key,
     required this.store,
     required this.booking,
+    this.detail = false,
   });
   final SitterWorkStore store;
   final CJson booking;
+  final bool detail;
   @override
   State<SitterOrderActions> createState() => _SitterOrderActionsState();
 }
@@ -133,23 +150,260 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
           ),
         ],
       ),
-      'active' => cButton(
-        lt('Parvarishni tugatish', 'Finish care', 'Завершить уход'),
-        _doing == null
-            ? () => _act(
-                'complete',
-                lt(
-                  'Parvarish tugadimi? Mijoz baho qoldira oladi.',
-                  'Is the care finished? The client will be able to rate it.',
-                  'Уход завершён? Клиент сможет оставить оценку.',
-                ),
+      'accepted' || 'active' =>
+        widget.detail
+            ? SitterStepPanel(
+                key: ValueKey('step-${widget.booking['status']}'),
+                store: widget.store,
+                booking: widget.booking,
               )
-            : null,
-        loading: _doing == 'complete',
-        id: 'completeOrder-$id',
-      ),
+            : cButton(
+                _stepTitle(widget.booking),
+                () => cPush(
+                  context,
+                  SitterOrderDetail(store: widget.store, id: id),
+                ),
+                icon: Icons.photo_camera_outlined,
+                id: 'openStep-$id',
+              ),
       _ => const SizedBox.shrink(),
     };
+  }
+}
+
+bool _visit(CJson booking) => booking['service'] == 1;
+
+String _stepTitle(CJson booking) => booking['status'] == 'accepted'
+    ? _visit(booking)
+          ? lt('Parvarishni boshlash', 'Start the care', 'Начать уход')
+          : lt('Hayvonni qabul qilish', 'Take the pet', 'Принять питомца')
+    : _visit(booking)
+    ? lt('Parvarishni tugatish', 'Finish the care', 'Завершить уход')
+    : lt('Hayvonni topshirish', 'Hand the pet back', 'Вернуть питомца');
+
+/// The sitter photographs the pet and swipes to confirm taking it, and later
+/// handing it back. Both moments are stored with their time and photos.
+class SitterStepPanel extends StatefulWidget {
+  const SitterStepPanel({
+    super.key,
+    required this.store,
+    required this.booking,
+  });
+  final SitterWorkStore store;
+  final CJson booking;
+  static const maxPhotos = 5;
+
+  /// Replaces the camera and the gallery in widget tests.
+  @visibleForTesting
+  static Future<String?> Function(ImageSource source)? pickOverride;
+  @override
+  State<SitterStepPanel> createState() => _SitterStepPanelState();
+}
+
+class _SitterStepPanelState extends State<SitterStepPanel> {
+  final _photos = <String>[];
+  bool _busy = false;
+  bool get _receive => widget.booking['status'] == 'accepted';
+
+  /// The pet cannot be taken before the first day of the order.
+  bool get _early {
+    final start = DateTime.tryParse('${widget.booking['from']}');
+    return _receive &&
+        start != null &&
+        calendarDate(start).isAfter(calendarDate(DateTime.now()));
+  }
+
+  Future<void> _add(ImageSource source) async {
+    if (_busy || _photos.length >= SitterStepPanel.maxPhotos) return;
+    try {
+      final override = SitterStepPanel.pickOverride;
+      String? photo;
+      if (override != null) {
+        photo = await override(source);
+      } else {
+        final picked = await ImagePicker().pickImage(
+          source: source,
+          maxWidth: 1280,
+          imageQuality: 75,
+        );
+        photo = picked == null
+            ? null
+            : base64Encode(await picked.readAsBytes());
+      }
+      if (photo != null && mounted) setState(() => _photos.add(photo!));
+    } catch (_) {
+      if (mounted) {
+        cNotice(
+          context,
+          lt(
+            'Rasm olinmadi. Kamera ruxsatini tekshiring.',
+            'Could not take the photo. Check the camera permission.',
+            'Не удалось сделать фото. Проверьте доступ к камере.',
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    setState(() => _busy = true);
+    await _run(
+      context,
+      () => widget.store.act(
+        widget.booking['id'],
+        _receive ? 'receive' : 'handover',
+        photos: List.of(_photos),
+      ),
+    );
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Widget _tile(String id, IconData icon, String label, ImageSource source) =>
+      Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          key: ValueKey(id),
+          onTap: () => _add(source),
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(
+              color: listingSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: listingGold),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: listingGold),
+                const SizedBox(height: 4),
+                cText(label, size: 10),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final visit = _visit(widget.booking);
+    final missing = lt(
+      'Avval hayvonni rasmga oling.',
+      'Take a photo of the pet first.',
+      'Сначала сфотографируйте питомца.',
+    );
+    return cCard(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          cText(_stepTitle(widget.booking), bold: true, size: 17),
+          const SizedBox(height: 4),
+          cText(
+            lt(
+              'Hayvonni rasmga oling, so‘ng tugmani chapdan o‘ngga suring. Rasm va vaqt saqlanadi.',
+              'Photograph the pet, then swipe the button from left to right. The photo and the time are saved.',
+              'Сфотографируйте питомца и проведите кнопку слева направо. Фото и время сохранятся.',
+            ),
+            size: 13,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < _photos.length; i++)
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.memory(
+                        photoBytes(_photos[i]),
+                        key: ValueKey('stepShot-$i'),
+                        width: 76,
+                        height: 76,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const SizedBox(
+                          width: 76,
+                          height: 76,
+                          child: Icon(Icons.image_outlined),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 2,
+                      right: 2,
+                      child: GestureDetector(
+                        key: ValueKey('stepShotRemove-$i'),
+                        onTap: _busy
+                            ? null
+                            : () => setState(() => _photos.removeAt(i)),
+                        child: const CircleAvatar(
+                          radius: 11,
+                          backgroundColor: Colors.black54,
+                          child: Icon(
+                            Icons.close,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              if (_photos.length < SitterStepPanel.maxPhotos) ...[
+                _tile(
+                  'stepCamera',
+                  Icons.photo_camera_outlined,
+                  lt('Kamera', 'Camera', 'Камера'),
+                  ImageSource.camera,
+                ),
+                _tile(
+                  'stepGallery',
+                  Icons.photo_library_outlined,
+                  lt('Galereya', 'Gallery', 'Галерея'),
+                  ImageSource.gallery,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          cText(
+            lt(
+              '${_photos.length} / ${SitterStepPanel.maxPhotos} ta rasm',
+              '${_photos.length} / ${SitterStepPanel.maxPhotos} photos',
+              '${_photos.length} / ${SitterStepPanel.maxPhotos} фото',
+            ),
+            size: 11,
+          ),
+          if (_early)
+            cRow(
+              Icons.event_outlined,
+              lt(
+                'Buyurtma ${shortDate(widget.booking['from'])} kuni boshlanadi. Shu kundan tasdiqlay olasiz.',
+                'The booking starts on ${shortDate(widget.booking['from'])}. You can confirm from that day.',
+                'Заказ начинается ${shortDate(widget.booking['from'])}. Подтвердить можно с этого дня.',
+              ),
+            ),
+          const SizedBox(height: 10),
+          SwipeToConfirm(
+            key: const ValueKey('stepSwipe'),
+            label: _receive
+                ? visit
+                      ? lt('Boshladim', 'I have started', 'Я начал(а)')
+                      : lt('Qabul qildim', 'I took the pet', 'Питомец у меня')
+                : visit
+                ? lt('Tugatdim', 'I have finished', 'Я закончил(а)')
+                : lt('Topshirdim', 'I handed it back', 'Питомец возвращён'),
+            enabled: _photos.isNotEmpty && !_early,
+            onConfirmed: _submit,
+            onDisabledTap: _early ? null : () => cNotice(context, missing),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -215,7 +469,7 @@ class _SitterOrdersViewState extends State<SitterOrdersView> {
   static bool _in(CJson b, int tab) => tab == 0
       ? b['status'] == 'pending'
       : tab == 1
-      ? b['status'] == 'active'
+      ? ['accepted', 'active'].contains(b['status'])
       : ['completed', 'cancelled'].contains(b['status']);
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -360,21 +614,40 @@ class SitterOrderDetail extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (store.canChat(b['customerId'], b['sitter']))
+                if (store.canChat(id))
                   cButton(
                     lt('Mijozga yozish', 'Message client', 'Написать клиенту'),
                     () => cPush(
                       context,
                       SitterChatPage(
                         store: store,
-                        customer: b['customerId'],
-                        listing: b['sitter'],
+                        booking: id,
                         name: sitterClientName(b),
                       ),
                     ),
                     secondary: true,
                     icon: Icons.chat_bubble_outline,
                     id: 'messageClient',
+                  )
+                else if (store.thread(id).isNotEmpty)
+                  // The chat ended with the order; it stays here to be read.
+                  cButton(
+                    lt(
+                      'Yozishmalarni ko‘rish',
+                      'View the chat',
+                      'Посмотреть переписку',
+                    ),
+                    () => cPush(
+                      context,
+                      SitterChatPage(
+                        store: store,
+                        booking: id,
+                        name: sitterClientName(b),
+                      ),
+                    ),
+                    secondary: true,
+                    icon: Icons.forum_outlined,
+                    id: 'viewChat',
                   )
                 else if (b['status'] == 'pending')
                   cRow(
@@ -388,6 +661,7 @@ class SitterOrderDetail extends StatelessWidget {
               ],
             ),
           ),
+          BookingSteps(booking: b, load: () => store.detail(id)),
           for (final pet in bookingPets(b))
             cCard(
               Column(
@@ -458,7 +732,7 @@ class SitterOrderDetail extends StatelessWidget {
                 ],
               ),
             ),
-          SitterOrderActions(store: store, booking: b),
+          SitterOrderActions(store: store, booking: b, detail: true),
         ],
       );
     },
@@ -490,7 +764,7 @@ String _clock(Object? value) {
   return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 }
 
-/// The Chats tab: one row per client and listing.
+/// The Chats tab: one row per order whose chat is open.
 class SitterChatsView extends StatelessWidget {
   const SitterChatsView({super.key, required this.store});
   final SitterWorkStore store;
@@ -503,7 +777,7 @@ class SitterChatsView extends StatelessWidget {
         for (final last in store.threads)
           cCard(
             Row(
-              key: ValueKey('sitterThread-${last['customer']}'),
+              key: ValueKey('sitterThread-${last['booking']}'),
               children: [
                 ClipOval(
                   child: SitterPortrait(
@@ -539,7 +813,7 @@ class SitterChatsView extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       cText(
-                        listingService(last['sitter']),
+                        sitterChatTitle(store, last['booking']),
                         size: 11,
                         color: listingGold,
                       ),
@@ -553,8 +827,7 @@ class SitterChatsView extends StatelessWidget {
               context,
               SitterChatPage(
                 store: store,
-                customer: last['customer'],
-                listing: last['sitter'],
+                booking: last['booking'],
                 name: store.customerName(last['customer']),
               ),
             ),
@@ -568,12 +841,14 @@ class SitterChatPage extends StatefulWidget {
   const SitterChatPage({
     super.key,
     required this.store,
-    required this.customer,
-    required this.listing,
+    required this.booking,
     required this.name,
   });
   final SitterWorkStore store;
-  final String customer, listing, name;
+
+  /// The order this chat belongs to.
+  final String booking;
+  final String name;
   @override
   State<SitterChatPage> createState() => _SitterChatPageState();
 }
@@ -583,9 +858,17 @@ class _SitterChatPageState extends State<SitterChatPage> {
   final _scroll = ScrollController();
   bool _sending = false;
   int _shown = 0;
-  bool get _open => widget.store.canChat(widget.customer, widget.listing);
+  bool get _open => widget.store.canChat(widget.booking);
+  CJson? get _order {
+    for (final b in widget.store.bookings) {
+      if (b['id'] == widget.booking) return b;
+    }
+    return null;
+  }
+
   bool get _blocked =>
-      !_open || widget.store.customers[widget.customer]?['blocked'] == true;
+      !_open ||
+      widget.store.customers[_order?['customerId']]?['blocked'] == true;
 
   /// Keeps the newest message in view when one arrives or is sent.
   void _follow(int count) {
@@ -599,12 +882,7 @@ class _SitterChatPageState extends State<SitterChatPage> {
   Future<void> _post({String text = '', String? image}) async {
     setState(() => _sending = true);
     try {
-      await widget.store.send(
-        widget.customer,
-        widget.listing,
-        text: text,
-        image: image,
-      );
+      await widget.store.send(widget.booking, text: text, image: image);
       if (!mounted) return;
       if (image == null) _text.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -661,7 +939,8 @@ class _SitterChatPageState extends State<SitterChatPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
     builder: (context, _) {
-      final messages = widget.store.thread(widget.customer, widget.listing);
+      final messages = widget.store.thread(widget.booking);
+      final ended = !_open && _order?['status'] != 'pending';
       _follow(messages.length);
       return MomiqScaffold(
         backgroundColor: listingBackground,
@@ -672,7 +951,7 @@ class _SitterChatPageState extends State<SitterChatPage> {
             children: [
               cText(widget.name, bold: true, size: 16),
               cText(
-                listingService(widget.listing),
+                sitterChatTitle(widget.store, widget.booking),
                 size: 11,
                 color: listingGold,
               ),
@@ -685,12 +964,15 @@ class _SitterChatPageState extends State<SitterChatPage> {
               if (!_open)
                 Padding(
                   padding: const EdgeInsets.all(10),
+                  key: const ValueKey('sitterChatClosed'),
                   child: cText(
-                    lt(
-                      'Chat buyurtma qabul qilingach ochiladi.',
-                      'The chat opens once the booking is accepted.',
-                      'Чат откроется после принятия заказа.',
-                    ),
+                    ended
+                        ? chatEndedText()
+                        : lt(
+                            'Chat buyurtma qabul qilingach ochiladi.',
+                            'The chat opens once the booking is accepted.',
+                            'Чат откроется после принятия заказа.',
+                          ),
                     size: 11,
                   ),
                 ),
@@ -703,7 +985,7 @@ class _SitterChatPageState extends State<SitterChatPage> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (messages.isEmpty)
+                      if (messages.isEmpty && !ended)
                         MomiqEmptyState(
                           art: 'empty_chat',
                           title: lt(
@@ -760,62 +1042,66 @@ class _SitterChatPageState extends State<SitterChatPage> {
                   ),
                 ),
               ),
-              Container(
-                margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: listingSurface,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: listingBorder),
-                ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: _sending || _blocked ? null : _attach,
-                      tooltip: lt(
-                        'Rasm yuborish',
-                        'Send photo',
-                        'Отправить фото',
-                      ),
-                      icon: const Icon(
-                        Icons.add_photo_alternate_outlined,
-                        color: listingGold,
-                      ),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('sitterChatInput'),
-                        controller: _text,
-                        enabled: !_blocked,
-                        minLines: 1,
-                        maxLines: 4,
-                        decoration: InputDecoration(
-                          hintText: lt(
-                            'Xabar yozing...',
-                            'Write a message...',
-                            'Напишите сообщение...',
-                          ),
-                          border: InputBorder.none,
+              // An ended chat is read-only: there is nothing to type into.
+              if (!ended)
+                Container(
+                  margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: listingSurface,
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: listingBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: _sending || _blocked ? null : _attach,
+                        tooltip: lt(
+                          'Rasm yuborish',
+                          'Send photo',
+                          'Отправить фото',
+                        ),
+                        icon: const Icon(
+                          Icons.add_photo_alternate_outlined,
+                          color: listingGold,
                         ),
                       ),
-                    ),
-                    IconButton.filled(
-                      key: const ValueKey('sitterChatSend'),
-                      onPressed: _sending || _blocked
-                          ? null
-                          : () {
-                              final text = _text.text.trim();
-                              if (text.isNotEmpty) _post(text: text);
-                            },
-                      style: IconButton.styleFrom(backgroundColor: listingGold),
-                      icon: ButtonProgress(
-                        loading: _sending,
-                        child: const Icon(Icons.send_outlined),
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('sitterChatInput'),
+                          controller: _text,
+                          enabled: !_blocked,
+                          minLines: 1,
+                          maxLines: 4,
+                          decoration: InputDecoration(
+                            hintText: lt(
+                              'Xabar yozing...',
+                              'Write a message...',
+                              'Напишите сообщение...',
+                            ),
+                            border: InputBorder.none,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      IconButton.filled(
+                        key: const ValueKey('sitterChatSend'),
+                        onPressed: _sending || _blocked
+                            ? null
+                            : () {
+                                final text = _text.text.trim();
+                                if (text.isNotEmpty) _post(text: text);
+                              },
+                        style: IconButton.styleFrom(
+                          backgroundColor: listingGold,
+                        ),
+                        icon: ButtonProgress(
+                          loading: _sending,
+                          child: const Icon(Icons.send_outlined),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),

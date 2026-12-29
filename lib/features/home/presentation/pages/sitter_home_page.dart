@@ -73,7 +73,14 @@ class _SitterHomePageState extends State<SitterHomePage>
 
   List<Map<String, dynamic>> _orders(String status) =>
       _work.bookings.where((b) => b['status'] == status).toList();
-  bool get _quiet => _orders('pending').isEmpty && _orders('active').isEmpty;
+  bool get _quiet => _open.isEmpty;
+
+  /// Requests to answer, then accepted orders and pets in care.
+  List<Map<String, dynamic>> get _open => [
+    ..._orders('pending'),
+    ..._orders('accepted'),
+    ..._orders('active'),
+  ];
 
   Future<void> _loadProfile() async {
     final prefs = await SharedPreferences.getInstance();
@@ -293,12 +300,12 @@ class _SitterHomePageState extends State<SitterHomePage>
           Icons.mark_email_unread_outlined,
         ),
         stat(
-          '${_orders('active').length}',
-          t('Parvarishda', 'In care', 'На передержке'),
+          '${_orders('accepted').length + _orders('active').length}',
+          t('Faol buyurtmalar', 'Active bookings', 'Активные заказы'),
           Icons.pets_outlined,
         ),
       ),
-      for (final booking in [..._orders('pending'), ..._orders('active')])
+      for (final booking in _open)
         SitterOrderCard(store: _work, booking: booking),
     ] else
       MomiqEmptyState(
