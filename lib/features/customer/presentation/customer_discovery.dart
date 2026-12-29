@@ -354,14 +354,17 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
             ),
             id: 'bookSitter',
           ),
-          cButton(
-            'Enaga bilan yozishish',
-            () =>
-                cPush(context, CustomerChatPage(store: store, sitter: sitter)),
-            secondary: true,
-            icon: Icons.chat_bubble_outline,
-            id: 'chatSitter',
-          ),
+          if (store.canChat(sitter['id']))
+            cButton(
+              'Enaga bilan yozishish',
+              () => cPush(
+                context,
+                CustomerChatPage(store: store, sitter: sitter),
+              ),
+              secondary: true,
+              icon: Icons.chat_bubble_outline,
+              id: 'chatSitter',
+            ),
         ],
       ),
       children: [

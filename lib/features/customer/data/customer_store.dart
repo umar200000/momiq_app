@@ -107,14 +107,22 @@ class CustomerStore extends ChangeNotifier {
       key: data[key],
     'language': data['language'] ?? 'uz',
   };
-  Future<void> refreshRemote() async {
+
+  /// The chat with a sitter opens once they accept an order for that listing.
+  bool canChat(String listing) => list('bookings').any(
+    (b) =>
+        b['sitter'] == listing && ['active', 'completed'].contains(b['status']),
+  );
+
+  /// [orders] also reloads the order list, as a pull-to-refresh does.
+  Future<void> refreshRemote({bool orders = false}) async {
     if (api == null || busy || _syncing || _disposed) return;
     _syncing = true;
     try {
       final account = await api!.request('GET', '/me');
       final messages = await api!.request('GET', '/messages');
       // Orders carry photos, so they are refreshed less often than chat.
-      final bookings = ++_ticks % 4 == 0
+      final bookings = orders || ++_ticks % 4 == 0
           ? await api!.request('GET', '/bookings')
           : null;
       if (_disposed || busy) return;

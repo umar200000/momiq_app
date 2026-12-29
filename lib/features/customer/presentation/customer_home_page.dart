@@ -624,8 +624,11 @@ class _CustomerHomePageState extends State<CustomerHomePage>
                   child: RefreshIndicator.noSpinner(
                     key: const ValueKey('customerRefresh'),
                     notificationPredicate: (notification) =>
-                        _tab == 0 && notification.depth == 0,
-                    onRefresh: _refreshFeed,
+                        _tab < 3 && notification.depth == 0,
+                    // Pulling down reloads the feed, or the orders and chats.
+                    onRefresh: () => _tab == 0
+                        ? _refreshFeed()
+                        : _store.refreshRemote(orders: true),
                     child: ListView(
                       key: ValueKey('customerTab-$_tab'),
                       physics: const AlwaysScrollableScrollPhysics(),

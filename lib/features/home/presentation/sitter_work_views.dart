@@ -359,21 +359,31 @@ class SitterOrderDetail extends StatelessWidget {
                     ),
                   ],
                 ),
-                cButton(
-                  lt('Mijozga yozish', 'Message client', 'Написать клиенту'),
-                  () => cPush(
-                    context,
-                    SitterChatPage(
-                      store: store,
-                      customer: b['customerId'],
-                      listing: b['sitter'],
-                      name: sitterClientName(b),
+                if (store.canChat(b['customerId'], b['sitter']))
+                  cButton(
+                    lt('Mijozga yozish', 'Message client', 'Написать клиенту'),
+                    () => cPush(
+                      context,
+                      SitterChatPage(
+                        store: store,
+                        customer: b['customerId'],
+                        listing: b['sitter'],
+                        name: sitterClientName(b),
+                      ),
+                    ),
+                    secondary: true,
+                    icon: Icons.chat_bubble_outline,
+                    id: 'messageClient',
+                  )
+                else if (b['status'] == 'pending')
+                  cRow(
+                    Icons.lock_clock_outlined,
+                    lt(
+                      'Chat so‘rovni qabul qilganingizdan keyin ochiladi.',
+                      'The chat opens after you accept the request.',
+                      'Чат откроется после того, как вы примете заявку.',
                     ),
                   ),
-                  secondary: true,
-                  icon: Icons.chat_bubble_outline,
-                  id: 'messageClient',
-                ),
               ],
             ),
           ),
@@ -512,7 +522,13 @@ class SitterChatsView extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${last['mine'] == true ? lt('Siz: ', 'You: ', 'Вы: ') : ''}${last['image'] != null ? lt('Rasm', 'Photo', 'Фото') : last['text']}',
+                        last['id'] == null
+                            ? lt(
+                                'Suhbatni boshlash',
+                                'Start the chat',
+                                'Начать чат',
+                              )
+                            : '${last['mine'] == true ? lt('Siz: ', 'You: ', 'Вы: ') : ''}${last['image'] != null ? lt('Rasm', 'Photo', 'Фото') : last['text']}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -565,8 +581,19 @@ class _SitterChatPageState extends State<SitterChatPage> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   bool _sending = false;
+  int _shown = 0;
+  bool get _open => widget.store.canChat(widget.customer, widget.listing);
   bool get _blocked =>
-      widget.store.customers[widget.customer]?['blocked'] == true;
+      !_open || widget.store.customers[widget.customer]?['blocked'] == true;
+
+  /// Keeps the newest message in view when one arrives or is sent.
+  void _follow(int count) {
+    if (count == _shown) return;
+    _shown = count;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+  }
 
   Future<void> _post({String text = '', String? image}) async {
     setState(() => _sending = true);
@@ -634,6 +661,7 @@ class _SitterChatPageState extends State<SitterChatPage> {
     listenable: widget.store,
     builder: (context, _) {
       final messages = widget.store.thread(widget.customer, widget.listing);
+      _follow(messages.length);
       return MomiqScaffold(
         backgroundColor: listingBackground,
         appBar: AppBar(
@@ -653,64 +681,82 @@ class _SitterChatPageState extends State<SitterChatPage> {
         body: SafeArea(
           child: Column(
             children: [
+              if (!_open)
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: cText(
+                    lt(
+                      'Chat buyurtma qabul qilingach ochiladi.',
+                      'The chat opens once the booking is accepted.',
+                      'Чат откроется после принятия заказа.',
+                    ),
+                    size: 11,
+                  ),
+                ),
               Expanded(
-                child: ListView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (messages.isEmpty)
-                      MomiqEmptyState(
-                        art: 'empty_chat',
-                        title: lt(
-                          'Suhbatni boshlang',
-                          'Start the conversation',
-                          'Начните разговор',
-                        ),
-                        message: lt(
-                          'Parvarish tafsilotlarini mijoz bilan kelishib oling.',
-                          'Agree on the care details with the client.',
-                          'Обсудите с клиентом детали ухода.',
-                        ),
-                      ),
-                    for (final m in messages)
-                      Align(
-                        alignment: m['mine'] == true
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: Container(
-                          constraints: BoxConstraints(
-                            maxWidth: MediaQuery.sizeOf(context).width * .78,
+                child: RefreshIndicator(
+                  color: listingGold,
+                  onRefresh: () => widget.store.refresh(orders: true),
+                  child: ListView(
+                    controller: _scroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (messages.isEmpty)
+                        MomiqEmptyState(
+                          art: 'empty_chat',
+                          title: lt(
+                            'Suhbatni boshlang',
+                            'Start the conversation',
+                            'Начните разговор',
                           ),
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: m['mine'] == true
-                                ? const Color(0xFFF1D28E)
-                                : listingSurface,
-                            borderRadius: BorderRadius.circular(20),
+                          message: lt(
+                            'Parvarish tafsilotlarini mijoz bilan kelishib oling.',
+                            'Agree on the care details with the client.',
+                            'Обсудите с клиентом детали ухода.',
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (m['image'] != null)
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.memory(
-                                    base64Decode(m['image']),
-                                    width: 220,
-                                    errorBuilder: (_, _, _) =>
-                                        const Icon(Icons.broken_image_outlined),
+                        ),
+                      for (final m in messages)
+                        Align(
+                          alignment: m['mine'] == true
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.sizeOf(context).width * .78,
+                            ),
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: m['mine'] == true
+                                  ? const Color(0xFFF1D28E)
+                                  : listingSurface,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (m['image'] != null)
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Image.memory(
+                                      base64Decode(m['image']),
+                                      width: 220,
+                                      errorBuilder: (_, _, _) => const Icon(
+                                        Icons.broken_image_outlined,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              if ('${m['text'] ?? ''}'.isNotEmpty)
-                                cText('${m['text']}'),
-                              const SizedBox(height: 5),
-                              cText(_clock(m['time']), size: 10),
-                            ],
+                                if ('${m['text'] ?? ''}'.isNotEmpty)
+                                  cText('${m['text']}'),
+                                const SizedBox(height: 5),
+                                cText(_clock(m['time']), size: 10),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               Container(
@@ -739,6 +785,7 @@ class _SitterChatPageState extends State<SitterChatPage> {
                       child: TextField(
                         key: const ValueKey('sitterChatInput'),
                         controller: _text,
+                        enabled: !_blocked,
                         minLines: 1,
                         maxLines: 4,
                         decoration: InputDecoration(

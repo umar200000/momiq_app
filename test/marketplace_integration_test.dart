@@ -104,7 +104,12 @@ void main() {
       await store.refreshSitters();
       entry = store.sitters.firstWhere((s) => s['id'] == listing);
       expect(store.availablePlaces(entry, from: today), 1);
-      await store.send(listing, 'Salom');
+      // The chat is closed for both sides until the sitter accepts.
+      expect(store.canChat(listing), isFalse);
+      await expectLater(
+        store.send(listing, 'Salom'),
+        throwsA(isA<CustomerApiException>()),
+      );
 
       final work = SitterWorkStore()..api = sitterApi;
       addTearDown(work.dispose);
@@ -112,11 +117,24 @@ void main() {
       expect(work.error, isNull);
       expect(work.bookings.single['id'], id);
       expect(work.bookings.single['customer']['first'], 'Sinov');
-      expect(work.threads.single['text'], 'Salom');
+      expect(work.threads, isEmpty);
       final customerId = work.bookings.single['customerId'] as String;
-      expect(work.customerName(customerId), 'Sinov Mijoz');
+      expect(work.canChat(customerId, listing), isFalse);
+      await expectLater(
+        work.send(customerId, listing, text: 'Erta'),
+        throwsA(isA<CustomerApiException>()),
+      );
       await work.act(id, 'accept');
       expect(work.bookings.single['status'], 'active');
+      // An accepted order is listed as a chat before anyone has written.
+      expect(work.canChat(customerId, listing), isTrue);
+      expect(work.threads.single['customer'], customerId);
+      expect(work.customerName(customerId), 'Sinov Mijoz');
+      await store.refreshRemote(orders: true);
+      expect(store.canChat(listing), isTrue);
+      await store.send(listing, 'Salom');
+      await work.refresh();
+      expect(work.threads.single['text'], 'Salom');
       await work.send(customerId, listing, text: 'Xush kelibsiz');
       expect(work.thread(customerId, listing).last['mine'], isTrue);
       await work.act(id, 'complete');

@@ -525,6 +525,26 @@ class _SitterHomePageState extends State<SitterHomePage> {
                     ),
                   ),
 
+                if (_work.error != null && _tab != 2 && _tab != 4)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: Row(
+                      key: const ValueKey('sitterSyncError'),
+                      children: [
+                        const Icon(
+                          Icons.wifi_off_rounded,
+                          size: 18,
+                          color: AppColors.brown,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: text(_work.error!, size: 12)),
+                        TextButton(
+                          onPressed: () => _work.refresh(orders: true),
+                          child: Text(t('Qayta urinish', 'Retry', 'Повторить')),
+                        ),
+                      ],
+                    ),
+                  ),
                 Expanded(
                   child: roundedViewport(
                     LayoutBuilder(
@@ -537,38 +557,44 @@ class _SitterHomePageState extends State<SitterHomePage> {
                             (_tab == 0 && _quiet) ||
                             (_tab == 1 && _work.bookings.isEmpty) ||
                             (_tab == 3 && _work.threads.isEmpty);
-                        return SingleChildScrollView(
-                          key: ValueKey('homeTab-$_tab'),
-                          padding: EdgeInsets.fromLTRB(8, 8, 8, bottom),
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: 560,
-                                minHeight: empty
-                                    ? (viewport.maxHeight - 8 - bottom).clamp(
-                                        0,
-                                        double.infinity,
-                                      )
-                                    : 0,
-                              ),
-                              child: Column(
-                                crossAxisAlignment:
-                                    empty || (_tab != 2 && _tab != 4)
-                                    ? CrossAxisAlignment.stretch
-                                    : CrossAxisAlignment.start,
-                                mainAxisAlignment: !empty
-                                    ? MainAxisAlignment.start
-                                    : _tab == 0
-                                    ? MainAxisAlignment.spaceBetween
-                                    : MainAxisAlignment.center,
-                                children: switch (_tab) {
-                                  0 => overview(),
-                                  1 => orders(),
-                                  2 => [const ListingsPanel()],
-                                  3 => chats(),
-                                  _ => profile(),
-                                },
+                        return RefreshIndicator(
+                          color: AppColors.brown,
+                          // Pulling down reloads the orders and the chats.
+                          onRefresh: () => _work.refresh(orders: true),
+                          child: SingleChildScrollView(
+                            key: ValueKey('homeTab-$_tab'),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(8, 8, 8, bottom),
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: 560,
+                                  minHeight: empty
+                                      ? (viewport.maxHeight - 8 - bottom).clamp(
+                                          0,
+                                          double.infinity,
+                                        )
+                                      : 0,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      empty || (_tab != 2 && _tab != 4)
+                                      ? CrossAxisAlignment.stretch
+                                      : CrossAxisAlignment.start,
+                                  mainAxisAlignment: !empty
+                                      ? MainAxisAlignment.start
+                                      : _tab == 0
+                                      ? MainAxisAlignment.spaceBetween
+                                      : MainAxisAlignment.center,
+                                  children: switch (_tab) {
+                                    0 => overview(),
+                                    1 => orders(),
+                                    2 => [const ListingsPanel()],
+                                    3 => chats(),
+                                    _ => profile(),
+                                  },
+                                ),
                               ),
                             ),
                           ),

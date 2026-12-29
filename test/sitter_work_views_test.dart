@@ -31,8 +31,9 @@ void main() {
   );
   Future<SitterWorkStore> open(
     WidgetTester tester,
-    Widget Function(SitterWorkStore) view,
-  ) async {
+    Widget Function(SitterWorkStore) view, {
+    bool page = false,
+  }) async {
     AppLanguage.current.value = 'uz';
     tester.view.physicalSize = const Size(420, 2600);
     tester.view.devicePixelRatio = 1;
@@ -63,7 +64,9 @@ void main() {
     addTearDown(store.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: view(store))),
+        home: page
+            ? view(store)
+            : Scaffold(body: SingleChildScrollView(child: view(store))),
       ),
     );
     await tester.pump();
@@ -119,5 +122,33 @@ void main() {
     expect(find.byKey(const ValueKey('sitterChatInput')), findsOneWidget);
     expect(find.text('Salom'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the chat stays closed until the sitter accepts the order', (
+    tester,
+  ) async {
+    final store = await open(
+      tester,
+      (store) => SitterChatPage(
+        store: store,
+        customer: 'c1',
+        listing: 'abc.boarding',
+        name: 'Madina Karimova',
+      ),
+      page: true,
+    );
+    TextField input() =>
+        tester.widget(find.byKey(const ValueKey('sitterChatInput')));
+    expect(input().enabled, isTrue);
+    store
+      ..bookings = [_booking('B1', 'pending', photo)]
+      ..notifyListeners();
+    await tester.pump();
+    expect(input().enabled, isFalse);
+    expect(store.threads.single['text'], 'Salom'); // old messages stay readable
+    expect(
+      find.text('Chat buyurtma qabul qilingach ochiladi.'),
+      findsOneWidget,
+    );
   });
 }

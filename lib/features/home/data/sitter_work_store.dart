@@ -86,9 +86,29 @@ class SitterWorkStore extends ChangeNotifier {
       .where((m) => m['customer'] == customer && m['sitter'] == listing)
       .toList();
 
-  /// One entry per client and listing, newest conversation first.
+  /// The chat with a client opens once their order for this listing is accepted.
+  bool canChat(String customer, String listing) => bookings.any(
+    (b) =>
+        b['customerId'] == customer &&
+        b['sitter'] == listing &&
+        ['active', 'completed'].contains(b['status']),
+  );
+
+  /// One entry per client and listing, newest conversation first. An accepted
+  /// order without messages is listed too, so the sitter can write first.
   List<CJson> get threads {
     final last = <String, CJson>{};
+    for (final b in bookings) {
+      if (['active', 'completed'].contains(b['status'])) {
+        last['${b['customerId']}|${b['sitter']}'] = {
+          'customer': b['customerId'],
+          'sitter': b['sitter'],
+          'time': b['updated'],
+          'text': '',
+          'mine': false,
+        };
+      }
+    }
     for (final m in messages) {
       last['${m['customer']}|${m['sitter']}'] = m;
     }
@@ -96,7 +116,16 @@ class SitterWorkStore extends ChangeNotifier {
       ..sort((a, b) => '${b['time']}'.compareTo('${a['time']}'));
   }
 
-  String customerName(String id) => '${customers[id]?['name'] ?? 'Mijoz'}';
+  String customerName(String id) {
+    final known = customers[id]?['name'];
+    if (known != null) return '$known';
+    for (final b in bookings) {
+      final c = b['customer'] as Map? ?? {};
+      final name = '${c['first'] ?? ''} ${c['last'] ?? ''}'.trim();
+      if (b['customerId'] == id && name.isNotEmpty) return name;
+    }
+    return 'Mijoz';
+  }
 
   void _chat(CJson data) {
     messages = _rows(data['messages']);

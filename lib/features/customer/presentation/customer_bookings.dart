@@ -6,6 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'customer_widgets.dart';
 import 'customer_account.dart';
+import '../data/customer_api.dart';
+
+String chatClosedText() => lt(
+  'Chat enaga buyurtmani qabul qilgach ochiladi.',
+  'The chat opens once the sitter accepts the booking.',
+  'Чат откроется, когда няня примет заказ.',
+);
 
 String bookingStatus(String status) => ct(switch (status) {
   'active' => 'Parvarishda',
@@ -222,12 +229,25 @@ class CustomerBookingDetail extends StatelessWidget {
               cRow(Icons.checklist_outlined, 'Bugungi parvarish'),
               onTap: () => cPush(context, CustomerCareReport(booking: b)),
             ),
-          cButton(
-            'Enaga bilan yozishish',
-            () =>
-                cPush(context, CustomerChatPage(store: store, sitter: sitter)),
-            icon: Icons.chat_bubble_outline,
-          ),
+          if (store.canChat(b['sitter']))
+            cButton(
+              'Enaga bilan yozishish',
+              () => cPush(
+                context,
+                CustomerChatPage(
+                  store: store,
+                  sitter: {
+                    ...sitter,
+                    'id': b['sitter'],
+                    'name': bookingSitterName(b),
+                  },
+                ),
+              ),
+              icon: Icons.chat_bubble_outline,
+              id: 'chatFromBooking',
+            )
+          else if (b['status'] == 'pending')
+            cCard(cRow(Icons.lock_clock_outlined, chatClosedText())),
           for (final pet in bookingPets(b))
             if (b['petPassports']?[pet['id']] != null)
               cCard(
@@ -575,12 +595,25 @@ class _CustomerChatListState extends State<CustomerChatList> {
     listenable: widget.store,
     builder: (context, _) {
       final all = widget.store.list('messages');
+      // Existing threads, plus accepted orders whose chat has not started yet.
+      final names = <String, String>{};
+      for (final b in widget.store.list('bookings')) {
+        names['${b['sitter']}'] = bookingSitterName(b);
+      }
       final ids = {
         ...all
             .map((m) => m['sitter'])
             .whereType<String>()
             .where((id) => id.isNotEmpty),
+        ...names.keys.where(widget.store.canChat),
       }.toList();
+      CJson sitterOf(String id) {
+        final found = customerSitter(id);
+        return found['unavailable'] == true && names[id] != null
+            ? {...found, 'name': names[id]}
+            : found;
+      }
+
       DateTime lastTime(String id) =>
           all.where((m) => m['sitter'] == id).isEmpty
           ? DateTime(2000)
@@ -591,7 +624,7 @@ class _CustomerChatListState extends State<CustomerChatList> {
       ids.sort((a, b) => lastTime(b).compareTo(lastTime(a)));
       final visible = ids
           .where(
-            (id) => '${customerSitter(id)['name']}'.toLowerCase().contains(
+            (id) => '${sitterOf(id)['name']}'.toLowerCase().contains(
               _query.toLowerCase(),
             ),
           )
@@ -603,9 +636,9 @@ class _CustomerChatListState extends State<CustomerChatList> {
             art: 'empty_chat',
             title: ct('Hali suhbat yo‘q'),
             message: lt(
-              'Enaga profilini ochib, unga birinchi xabaringizni yozing.',
-              'Open a sitter’s profile and send your first message.',
-              'Откройте профиль няни и напишите первое сообщение.',
+              'Enaga buyurtmangizni qabul qilgach, u bilan shu yerda yozishasiz.',
+              'Once a sitter accepts your booking, you can chat with them here.',
+              'Когда няня примет ваш заказ, вы сможете переписываться здесь.',
             ),
           ),
         );
@@ -650,7 +683,7 @@ class _CustomerChatListState extends State<CustomerChatList> {
           for (final id in visible)
             Builder(
               builder: (context) {
-                final sitter = customerSitter(id);
+                final sitter = sitterOf(id);
                 final messages = all.where((m) => m['sitter'] == id).toList();
                 final last = messages.isEmpty ? null : messages.last;
                 return cCard(
@@ -752,10 +785,20 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   bool _sending = false;
+  int _shown = 0;
+  bool get _open => widget.store.canChat(widget.sitter['id']);
+
+  /// Keeps the newest message in view when one arrives or is sent.
+  void _follow(int count) {
+    if (count == _shown) return;
+    _shown = count;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+  }
+
   Future<void> _send() async {
-    if (_sending ||
-        widget.sitter['unavailable'] == true ||
-        _text.text.trim().isEmpty) {
+    if (_sending || !_open || _text.text.trim().isEmpty) {
       return;
     }
     final message = _text.text;
@@ -774,8 +817,13 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
           }
         });
       }
-    } catch (_) {
-      if (mounted) cNotice(context, 'Xabar saqlanmadi.');
+    } catch (e) {
+      if (mounted) {
+        cNotice(
+          context,
+          e is CustomerApiException ? e.message : 'Xabar saqlanmadi.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -817,55 +865,68 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
-    builder: (context, _) => MomiqScaffold(
+    builder: (context, _) {
+      _follow(
+        widget.store
+            .list('messages')
+            .where((m) => m['sitter'] == widget.sitter['id'])
+            .length,
+      );
+      return _page(context);
+    },
+  );
+
+  Widget _page(BuildContext context) => MomiqScaffold(
+    backgroundColor: listingBackground,
+    appBar: AppBar(
       backgroundColor: listingBackground,
-      appBar: AppBar(
-        backgroundColor: listingBackground,
-        title: Row(
-          children: [
-            SitterPortrait(index: widget.sitter['photo'], size: 36),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  cText(widget.sitter['name'], bold: true, size: 16),
-                  cText(
-                    _chatService(widget.sitter),
-                    size: 11,
-                    color: listingGold,
-                  ),
-                ],
-              ),
+      title: Row(
+        children: [
+          SitterPortrait(index: widget.sitter['photo'], size: 36),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                cText(widget.sitter['name'], bold: true, size: 16),
+                cText(
+                  _chatService(widget.sitter),
+                  size: 11,
+                  color: listingGold,
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (widget.store.syncError != null)
-              MaterialBanner(
-                content: Text(widget.store.syncError!),
-                actions: [
-                  TextButton(
-                    onPressed: widget.store.refreshRemote,
-                    child: const Text('Qayta urinish'),
-                  ),
-                ],
-              ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: cText(
-                widget.store.remote
-                    ? 'Enaga bilan suhbat'
-                    : 'Suhbat · xabarlar hozircha qurilmada saqlanadi',
-                size: 11,
-              ),
+    ),
+    body: SafeArea(
+      child: Column(
+        children: [
+          if (widget.store.syncError != null)
+            MaterialBanner(
+              content: Text(widget.store.syncError!),
+              actions: [
+                TextButton(
+                  onPressed: widget.store.refreshRemote,
+                  child: const Text('Qayta urinish'),
+                ),
+              ],
             ),
-            Expanded(
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: cText(
+              _open ? 'Enaga bilan suhbat' : chatClosedText(),
+              size: 11,
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              color: listingGold,
+              onRefresh: () => widget.store.refreshRemote(orders: true),
               child: ListView(
                 controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (!widget.store
@@ -953,54 +1014,51 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
                 ],
               ),
             ),
-            Container(
-              margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: listingSurface,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: listingBorder),
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: _sending || widget.sitter['unavailable'] == true
-                        ? null
-                        : _attach,
-                    tooltip: 'Rasm yuborish',
-                    icon: const Icon(
-                      Icons.add_photo_alternate_outlined,
-                      color: listingGold,
-                    ),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('customerChatInput'),
-                      controller: _text,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        hintText: 'Xabar yozing...',
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                  IconButton.filled(
-                    onPressed: _sending || widget.sitter['unavailable'] == true
-                        ? null
-                        : _send,
-                    style: IconButton.styleFrom(backgroundColor: listingGold),
-                    icon: ButtonProgress(
-                      loading: _sending,
-                      child: const Icon(Icons.send_outlined),
-                    ),
-                    key: const ValueKey('customerChatSend'),
-                  ),
-                ],
-              ),
+          ),
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: listingSurface,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: listingBorder),
             ),
-          ],
-        ),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: _sending || !_open ? null : _attach,
+                  tooltip: 'Rasm yuborish',
+                  icon: const Icon(
+                    Icons.add_photo_alternate_outlined,
+                    color: listingGold,
+                  ),
+                ),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('customerChatInput'),
+                    controller: _text,
+                    enabled: _open,
+                    minLines: 1,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      hintText: 'Xabar yozing...',
+                      border: InputBorder.none,
+                    ),
+                  ),
+                ),
+                IconButton.filled(
+                  onPressed: _sending || !_open ? null : _send,
+                  style: IconButton.styleFrom(backgroundColor: listingGold),
+                  icon: ButtonProgress(
+                    loading: _sending,
+                    child: const Icon(Icons.send_outlined),
+                  ),
+                  key: const ValueKey('customerChatSend'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     ),
   );
