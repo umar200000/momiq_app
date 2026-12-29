@@ -9,6 +9,7 @@ import '../../listings/data/listing_store.dart' show CareLocation;
 import '../../listings/presentation/care_location_page.dart';
 import '../../listings/presentation/care_location_preview.dart';
 import 'customer_widgets.dart';
+import '../../auth/presentation/back_to_phone.dart';
 import 'order_support.dart';
 
 class CustomerPetsPage extends StatelessWidget {
@@ -425,6 +426,11 @@ class _CustomerProfileFormState extends State<CustomerProfileForm> {
 
   @override
   Widget build(BuildContext context) => CustomerPage(
+    // Registration is the only page left after the code; back returns to
+    // the phone number.
+    onBack: widget.registration
+        ? () => backToPhone(context, customer: true)
+        : null,
     title: widget.registration
         ? lt('Ro‘yxatdan o‘tish', 'Registration', 'Регистрация')
         : 'Profilni tahrirlash',

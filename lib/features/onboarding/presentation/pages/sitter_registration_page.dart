@@ -13,6 +13,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../data/profile_photo_source.dart';
 import '../widgets/home_photos_grid.dart';
 import '../widgets/onboarding_shell.dart';
+import '../../../auth/presentation/back_to_phone.dart';
 
 class SitterRegistrationPage extends StatefulWidget {
   const SitterRegistrationPage({super.key, this.photoSource});
@@ -315,7 +316,11 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
   );
 
   @override
-  Widget build(BuildContext context) => OnboardingShell(
+  Widget build(BuildContext context) =>
+      BackToPhoneScope(customer: false, child: _page(context));
+
+  Widget _page(BuildContext context) => OnboardingShell(
+    onBack: () => backToPhone(context, customer: false),
     child: SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),

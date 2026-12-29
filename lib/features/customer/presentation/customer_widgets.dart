@@ -275,7 +275,11 @@ class CustomerPage extends StatelessWidget {
     required this.children,
     this.bottom,
     this.actions,
+    this.onBack,
   });
+
+  /// Shows a back arrow that runs this instead of a plain pop.
+  final VoidCallback? onBack;
   final String title;
   final List<Widget> children;
   final Widget? bottom;
@@ -286,6 +290,9 @@ class CustomerPage extends StatelessWidget {
     appBar: AppBar(
       backgroundColor: listingBackground,
       foregroundColor: AppColors.chocolate,
+      leading: onBack == null
+          ? null
+          : BackButton(key: const ValueKey('pageBack'), onPressed: onBack),
       title: cText(title, size: 20, bold: true),
       actions: actions,
     ),

@@ -18,8 +18,11 @@ TextStyle profileText(double size, {bool bold = false}) => TextStyle(
 );
 
 class OnboardingShell extends StatelessWidget {
-  const OnboardingShell({super.key, required this.child});
+  const OnboardingShell({super.key, required this.child, this.onBack});
   final Widget child;
+
+  /// Replaces the plain pop of the back arrow.
+  final VoidCallback? onBack;
   @override
   Widget build(BuildContext context) => MomiqScaffold(
     resizeToAvoidBottomInset: false,
@@ -59,7 +62,9 @@ class OnboardingShell extends StatelessWidget {
                   child: Row(
                     children: [
                       IconButton(
-                        onPressed: () => Navigator.of(context).maybePop(),
+                        key: const ValueKey('onboardingBack'),
+                        onPressed:
+                            onBack ?? () => Navigator.of(context).maybePop(),
                         tooltip: context.tr('Orqaga'),
                         icon: const Icon(
                           Icons.arrow_back_rounded,
