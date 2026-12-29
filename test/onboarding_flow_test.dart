@@ -47,6 +47,12 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> fillRequired(WidgetTester tester) async {
+  await tapVisible(tester, find.byKey(const ValueKey('housing-house')));
+  await tapVisible(tester, find.byKey(const ValueKey('homeUpload-0')));
+  await tapVisible(tester, find.byKey(const ValueKey('photoGallery')));
+}
+
 void main() {
   SharedPreferences.setMockInitialValues({});
   setUp(() {
@@ -183,6 +189,21 @@ void main() {
         'Ruziev',
       );
       await tapVisible(tester, find.byKey(const ValueKey('registerSubmit')));
+      expect(find.byType(SitterHomePage), findsNothing);
+      expect(find.text('Uy turini tanlang.'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const ValueKey('housing-house')));
+      await tapVisible(tester, find.byKey(const ValueKey('registerSubmit')));
+      expect(find.byType(SitterHomePage), findsNothing);
+      expect(find.text('Kamida 3 ta uy rasmini yuklang.'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const ValueKey('homeUpload-0')));
+      await tapVisible(tester, find.byKey(const ValueKey('photoGallery')));
+      expect(find.text('3 / 9 ta rasm'), findsOneWidget);
+      await tapVisible(tester, find.byKey(const ValueKey('removeHome-0')));
+      await tapVisible(tester, find.byKey(const ValueKey('registerSubmit')));
+      expect(find.byType(SitterHomePage), findsNothing);
+      await tapVisible(tester, find.byKey(const ValueKey('homeUpload-2')));
+      await tapVisible(tester, find.byKey(const ValueKey('photoGallery')));
+      await tapVisible(tester, find.byKey(const ValueKey('registerSubmit')));
       expect(find.byType(SitterHomePage), findsOneWidget);
       expect(
         tester.widget<SitterHomePage>(find.byType(SitterHomePage)).avatar,
@@ -207,6 +228,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('sitterFirst')));
     await tester.enterText(find.byKey(const ValueKey('sitterFirst')), 'Umar');
     await tester.enterText(find.byKey(const ValueKey('sitterLast')), 'Ruziev');
+    await fillRequired(tester);
     await tapVisible(tester, find.byKey(const ValueKey('registerSubmit')));
     expect(
       tester.widget<SitterHomePage>(find.byType(SitterHomePage)).avatar,

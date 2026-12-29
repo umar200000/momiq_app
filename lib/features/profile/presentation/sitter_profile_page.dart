@@ -8,6 +8,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/localization/app_language.dart';
 import '../../listings/presentation/listing_style.dart';
+import '../../onboarding/data/profile_photo_source.dart';
+import '../../onboarding/presentation/widgets/home_photos_grid.dart';
 
 class SitterProfilePage extends StatefulWidget {
   const SitterProfilePage({
@@ -16,7 +18,9 @@ class SitterProfilePage extends StatefulWidget {
     required this.firstName,
     required this.lastName,
     this.avatar,
+    this.photoSource,
   });
+  final ProfilePhotoSource? photoSource;
   final int section;
   final String firstName, lastName;
   final Uint8List? avatar;
@@ -32,8 +36,15 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
   final _about = TextEditingController();
   final _message = TextEditingController();
   Uint8List? _photo;
+  late final ProfilePhotoSource _photos =
+      widget.photoSource ?? ProfilePhotoSource();
+  final List<Uint8List> _home = [];
+  final _homeKey = GlobalKey();
+  // Home photos live on the server; without a session there is no gallery.
+  bool _remote = false, _homeError = false, _choosing = false;
   bool _loading = true,
       _saving = false,
+      _picking = false,
       _orders = true,
       _chat = true,
       _care = true;
@@ -72,6 +83,13 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
             : base64Decode(profile['photo']);
         _years.text = '${sitter['years'] ?? ''}';
         _about.text = sitter['about'] ?? '';
+        _remote = true;
+        _home
+          ..clear()
+          ..addAll([
+            for (final photo in sitter['homePhotos'] as List? ?? [])
+              base64Decode(photo as String),
+          ]);
         if (mounted) setState(() => _loading = false);
         return;
       }
@@ -106,6 +124,26 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
   ).showSnackBar(SnackBar(content: Text(value)));
   Future<void> _save() async {
     if (_saving || !(_form.currentState?.validate() ?? true)) return;
+    if (widget.section == 0 &&
+        _remote &&
+        (_home.length < minHomePhotos || _home.length > maxHomePhotos)) {
+      setState(() => _homeError = true);
+      _notice(
+        tr(
+          'Kamida 3 ta uy rasmini yuklang.',
+          'Add at least 3 home photos.',
+          'Добавьте минимум 3 фото дома.',
+        ),
+      );
+      final target = _homeKey.currentContext;
+      if (target != null) {
+        await Scrollable.ensureVisible(
+          target,
+          duration: const Duration(milliseconds: 250),
+        );
+      }
+      return;
+    }
     if (widget.section == 1 &&
         _days.any((v) => v) &&
         _start.hour * 60 + _start.minute >= _end.hour * 60 + _end.minute) {
@@ -146,6 +184,7 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
             ...?account['sitterProfile'] as Map?,
             'years': int.tryParse(_years.text),
             'about': _about.text.trim(),
+            if (_remote) 'homePhotos': _home.map(base64Encode).toList(),
           };
           final saved = await api.request('PUT', '/me', account);
           await CustomerApi.rememberAccount(
@@ -207,16 +246,60 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
     }
   }
 
-  Future<void> _pickPhoto() async {
+  Future<ImageSource?> _chooseSource() => showModalBottomSheet<ImageSource>(
+    context: context,
+    backgroundColor: listingSurface,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            key: const ValueKey('photoCamera'),
+            leading: const Icon(Icons.camera_alt_outlined),
+            title: Text(tr('Kamera', 'Camera', 'Камера')),
+            onTap: () => Navigator.pop(sheetContext, ImageSource.camera),
+          ),
+          ListTile(
+            key: const ValueKey('photoGallery'),
+            leading: const Icon(Icons.photo_library_outlined),
+            title: Text(tr('Galereya', 'Gallery', 'Галерея')),
+            onTap: () => Navigator.pop(sheetContext, ImageSource.gallery),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _pickHome() async {
+    if (_picking || _choosing || _home.length >= maxHomePhotos) return;
+    _choosing = true;
+    FocusScope.of(context).unfocus();
     try {
-      final image = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 800,
-        imageQuality: 80,
+      final source = await _chooseSource();
+      if (source == null || !mounted) return;
+      // The progress mark appears only once the picker itself is open.
+      setState(() => _picking = true);
+      final images = await _photos.pickHome(
+        maxHomePhotos - _home.length,
+        source: source,
       );
-      if (image == null) return;
-      final bytes = await image.readAsBytes();
-      if (mounted) setState(() => _photo = bytes);
+      if (!mounted) return;
+      final fitting = images.where((image) => image.length <= 3 * 1024 * 1024);
+      if (fitting.length < images.length) {
+        _notice(
+          tr(
+            'Rasm 3 MB dan kichik bo‘lishi kerak.',
+            'The photo must be smaller than 3 MB.',
+            'Фото должно быть меньше 3 МБ.',
+          ),
+        );
+      }
+      setState(() {
+        _home.addAll(fitting.take(maxHomePhotos - _home.length));
+        if (_home.length >= minHomePhotos) _homeError = false;
+      });
     } catch (_) {
       if (mounted) {
         _notice(
@@ -227,6 +310,52 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
           ),
         );
       }
+    } finally {
+      _choosing = false;
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    if (_picking || _choosing) return;
+    _picking = true;
+    FocusScope.of(context).unfocus();
+    try {
+      final source = await _chooseSource();
+      if (source == null) return;
+      final image = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+      if (image == null) return;
+      final bytes = await image.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 3 * 1024 * 1024) {
+        _notice(
+          tr(
+            'Rasm 3 MB dan kichik bo‘lishi kerak.',
+            'The photo must be smaller than 3 MB.',
+            'Фото должно быть меньше 3 МБ.',
+          ),
+        );
+        return;
+      }
+      setState(() => _photo = bytes);
+    } catch (_) {
+      if (mounted) {
+        _notice(
+          tr(
+            'Rasm ochilmadi.',
+            'Could not open photo.',
+            'Не удалось открыть фото.',
+          ),
+        );
+      }
+    } finally {
+      _picking = false;
     }
   }
 
@@ -236,6 +365,7 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
     String key, {
     int lines = 1,
     bool number = false,
+    bool required = true,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: TextFormField(
@@ -251,7 +381,9 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
       ),
       validator: (value) {
         if (value == null || value.trim().isEmpty) {
-          return tr('To‘ldiring', 'Required', 'Обязательное поле');
+          return required
+              ? tr('To‘ldiring', 'Required', 'Обязательное поле')
+              : null;
         }
         if (number &&
             (int.tryParse(value) == null ||
@@ -345,6 +477,7 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
                         ),
                         'profileYears',
                         number: true,
+                        required: false,
                       ),
                       field(
                         _about,
@@ -355,7 +488,40 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
                         ),
                         'profileAbout',
                         lines: 4,
+                        required: false,
                       ),
+                      if (_remote) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          tr('Uy rasmlari', 'Home photos', 'Фото дома'),
+                          key: _homeKey,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          tr(
+                            'Kamida 3 ta, ko‘pi bilan 9 ta.',
+                            'At least 3, up to 9 photos.',
+                            'От 3 до 9 фотографий.',
+                          ),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: _homeError ? Colors.red.shade700 : null,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        HomePhotosGrid(
+                          photos: _home,
+                          picking: _picking,
+                          enabled: !_saving,
+                          onAdd: _pickHome,
+                          onRemove: (index) =>
+                              setState(() => _home.removeAt(index)),
+                        ),
+                      ],
                     ],
                     if (widget.section == 1) ...[
                       Text(

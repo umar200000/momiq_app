@@ -6,13 +6,12 @@ import '../../../listings/data/listing_store.dart';
 import '../../../listings/presentation/listing_style.dart';
 import '../../../home/presentation/pages/sitter_home_page.dart';
 import '../../../../core/localization/app_language.dart';
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/profile_photo_source.dart';
+import '../widgets/home_photos_grid.dart';
 import '../widgets/onboarding_shell.dart';
 
 class SitterRegistrationPage extends StatefulWidget {
@@ -32,34 +31,21 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
   final List<Uint8List> _home = [];
   Uint8List? _avatar;
   int? _years;
-  HousingType _housing = ListingStore.instance.housing;
-  bool _housingTouched = false;
+  // Required: the sitter must choose explicitly, nothing is preselected.
+  HousingType? _housing;
   bool _submitting = false;
-
-  @override
-  void initState() {
-    super.initState();
-    ListingStore.instance
-        .load()
-        .then((_) {
-          if (mounted && !_housingTouched) {
-            setState(() => _housing = ListingStore.instance.housing);
-          }
-        })
-        .catchError((Object _) {
-          // Submission reports storage failures; do not overwrite saved data.
-        });
-  }
-
-  final bool _submitted = false;
+  bool _submitted = false;
   bool _picking = false;
   bool _choosingPhoto = false;
   final _sectionKeys = List.generate(4, (_) => GlobalKey());
+  final _housingKey = GlobalKey();
+  bool get _homeValid =>
+      _home.length >= minHomePhotos && _home.length <= maxHomePhotos;
   List<bool> get _valid => [
     true, // Profile photo is optional.
-    _years != null,
-    _experience.text.trim().isNotEmpty,
-    _home.length >= 3 && _home.length <= 9,
+    true, // Experience years are optional.
+    true, // Experience details are optional.
+    _homeValid,
   ];
   @override
   void dispose() {
@@ -165,13 +151,50 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
 
   Future<void> _submit() async {
     if (_submitting) return;
-    if (!(_identityForm.currentState?.validate() ?? false)) {
-      await Scrollable.ensureVisible(
-        _identityForm.currentContext!,
-        duration: const Duration(milliseconds: 250),
-      );
+    setState(() => _submitted = true);
+    final namesValid = _identityForm.currentState?.validate() ?? false;
+    final invalid = !namesValid
+        ? _identityForm.currentContext
+        : _housing == null
+        ? _housingKey.currentContext
+        : !_homeValid
+        ? _sectionKeys[3].currentContext
+        : null;
+    if (!namesValid || _housing == null || !_homeValid) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              !namesValid
+                  ? lt(
+                      'Ism va familiyani kiriting.',
+                      'Enter your first and last name.',
+                      'Введите имя и фамилию.',
+                    )
+                  : _housing == null
+                  ? lt(
+                      'Uy turini tanlang.',
+                      'Choose your home type.',
+                      'Выберите тип жилья.',
+                    )
+                  : lt(
+                      'Kamida 3 ta uy rasmini yuklang.',
+                      'Add at least 3 home photos.',
+                      'Добавьте минимум 3 фото дома.',
+                    ),
+            ),
+          ),
+        );
+      if (invalid != null) {
+        await Scrollable.ensureVisible(
+          invalid,
+          duration: const Duration(milliseconds: 250),
+        );
+      }
       return;
     }
+    final housing = _housing!;
     FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
     try {
@@ -191,14 +214,14 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
           'years': _years,
           'about': _experience.text.trim(),
           'homePhotos': _home.map(base64Encode).toList(),
-          'housing': _housing.name,
+          'housing': housing.name,
         };
         final saved = await api.request('PUT', '/me', account);
         await CustomerApi.rememberAccount(
           Map<String, dynamic>.from(saved['account']),
         );
       }
-      await ListingStore.instance.setHousing(_housing);
+      await ListingStore.instance.setHousing(housing);
       final prefs = await SharedPreferences.getInstance();
       if (!await prefs.setString('mock.profile.first', _first.text.trim()) ||
           !await prefs.setString('mock.profile.last', _last.text.trim())) {
@@ -212,7 +235,7 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
         throw StateError('Photo save failed');
       }
       if (!mounted) return;
-      // Other profile fields remain optional during the MVP preview.
+      // Experience and the profile photo stay optional.
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
           builder: (_) => SitterHomePage(
@@ -416,6 +439,7 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
               const SizedBox(height: 26),
               Text(
                 lt('Uy turi', 'Home type', 'Тип жилья'),
+                key: _housingKey,
                 style: profileText(18, bold: true),
               ),
               const SizedBox(height: 10),
@@ -440,6 +464,8 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
                             side: BorderSide(
                               color: _housing == type
                                   ? AppColors.gold
+                                  : _submitted && _housing == null
+                                  ? Colors.red.shade700
                                   : listingBorder,
                               width: _housing == type ? 1.4 : 1,
                             ),
@@ -447,10 +473,7 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
                           child: InkWell(
                             key: ValueKey('housing-${type.name}'),
                             borderRadius: BorderRadius.circular(9),
-                            onTap: () => setState(() {
-                              _housingTouched = true;
-                              _housing = type;
-                            }),
+                            onTap: () => setState(() => _housing = type),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -504,7 +527,13 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _label(context.tr('Tajribangiz')),
+                    _label(
+                      lt(
+                        'Tajribangiz (ixtiyoriy)',
+                        'Your experience (optional)',
+                        'Ваш опыт (необязательно)',
+                      ),
+                    ),
                     TextField(
                       key: const ValueKey('experienceYears'),
                       keyboardType: TextInputType.number,
@@ -516,7 +545,6 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
                       style: profileText(15),
                       decoration: _decoration(
                         hint: context.tr('Necha yildan beri?'),
-                        error: _submitted && _years == null,
                       ).copyWith(suffixText: context.tr('yil')),
                       onTapOutside: (_) =>
                           FocusManager.instance.primaryFocus?.unfocus(),
@@ -531,7 +559,13 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _label(context.tr('Tajribangiz haqida')),
+                    _label(
+                      lt(
+                        'Tajribangiz haqida (ixtiyoriy)',
+                        'About your experience (optional)',
+                        'О вашем опыте (необязательно)',
+                      ),
+                    ),
                     TextField(
                       key: const ValueKey('experienceDetails'),
                       controller: _experience,
@@ -543,7 +577,6 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
                         hint: context.tr(
                           'Hayvonlarga qanday g‘amxo‘rlik qilasiz?',
                         ),
-                        error: _submitted && _experience.text.trim().isEmpty,
                       ),
                       onTapOutside: (_) =>
                           FocusManager.instance.primaryFocus?.unfocus(),
@@ -557,102 +590,17 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _label(context.tr('Uy rasmlari'), helper: null),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: math.max(3, math.min(9, _home.length + 1)),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                          ),
-                      itemBuilder: (context, index) => index < _home.length
-                          ? Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: Image.memory(
-                                    _home[index],
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                                Positioned(
-                                  top: 0,
-                                  right: 0,
-                                  child: IconButton.filled(
-                                    key: ValueKey('removeHome-$index'),
-                                    tooltip: context.tr('Rasmni olib tashlash'),
-                                    style: IconButton.styleFrom(
-                                      backgroundColor: AppColors.chocolate
-                                          .withValues(alpha: .75),
-                                      minimumSize: const Size(40, 40),
-                                    ),
-                                    onPressed: () =>
-                                        setState(() => _home.removeAt(index)),
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Material(
-                              color: formSurface,
-                              borderRadius: BorderRadius.circular(14),
-                              child: InkWell(
-                                key: ValueKey('homeUpload-$index'),
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: _picking ? null : () => _pick(false),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: formBorder),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Icon(
-                                        Icons.add_photo_alternate_outlined,
-                                        color: AppColors.brown,
-                                        size: 30,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        '${index + 1}',
-                                        style: profileText(13),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
+                    _label(
+                      context.tr('Uy rasmlari'),
+                      helper: 'Kamida 3 ta, ko‘pi bilan 9 ta.',
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Text(
-                          context
-                              .tr('photoTotal')
-                              .replaceAll('{count}', _home.length.toString()),
-                          key: const ValueKey('photoCount'),
-                          style: profileText(13),
-                        ),
-                        const Spacer(),
-                        if (_picking)
-                          const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.gold,
-                            ),
-                          ),
-                      ],
+                    HomePhotosGrid(
+                      photos: _home,
+                      picking: _picking,
+                      enabled: !_submitting,
+                      onAdd: () => _pick(false),
+                      onRemove: (index) =>
+                          setState(() => _home.removeAt(index)),
                     ),
                   ],
                 ),
@@ -670,8 +618,10 @@ class _SitterRegistrationPageState extends State<SitterRegistrationPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      context.tr(
-                        'Ism va familiyani kiriting. Qolgan maydonlarni keyinroq to‘ldirishingiz mumkin.',
+                      lt(
+                        'Ism, familiya, uy turi va kamida 3 ta uy rasmi majburiy. Tajriba ixtiyoriy.',
+                        'Name, home type and at least 3 home photos are required. Experience is optional.',
+                        'Имя, фамилия, тип жилья и минимум 3 фото дома обязательны. Опыт необязателен.',
                       ),
                       style: profileText(13),
                     ),
