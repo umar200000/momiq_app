@@ -209,6 +209,32 @@ void main() {
         work.bookings.firstWhere((b) => b['id'] == second)['cancelReason'],
         'TEST reja o‘zgardi',
       );
+
+      // The sitter cancels an accepted order too, and must say why.
+      final third = await store.book(
+        sitterId: listing,
+        petIds: ['cat1'],
+        from: today.add(const Duration(days: 8)),
+        to: today.add(const Duration(days: 9)),
+        address: {},
+      );
+      await work.refresh();
+      await work.act(third, 'accept');
+      await expectLater(
+        work.act(third, 'cancel'),
+        throwsA(isA<CustomerApiException>()),
+      );
+      await work.act(third, 'cancel', reason: 'TEST band bo‘lib qoldim');
+      await store.refreshRemote(orders: true);
+      final gone = store.list('bookings').firstWhere((b) => b['id'] == third);
+      expect(
+        [gone['status'], gone['cancelledBy'], gone['cancelReason']],
+        ['cancelled', 'sitter', 'TEST band bo‘lib qoldim'],
+      );
+      // The apps read the support contact the operator set.
+      expect((await CustomerApi('', '').request('GET', '/support')), {
+        'telegram': 'Rakhmdjonov',
+      });
     },
     skip: !const bool.fromEnvironment('MOMIQ_INTEGRATION'),
     timeout: const Timeout(Duration(minutes: 2)),

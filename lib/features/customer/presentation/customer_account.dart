@@ -9,6 +9,7 @@ import '../../listings/data/listing_store.dart' show CareLocation;
 import '../../listings/presentation/care_location_page.dart';
 import '../../listings/presentation/care_location_preview.dart';
 import 'customer_widgets.dart';
+import 'order_support.dart';
 
 class CustomerPetsPage extends StatelessWidget {
   const CustomerPetsPage({super.key, required this.store, this.select = false});
@@ -784,6 +785,7 @@ class _CustomerHelpPageState extends State<CustomerHelpPage> {
             ],
           ),
         ),
+      const SupportCard(),
       cField(_message, 'Murojaatingiz', lines: 4),
       cButton('Yuborish', _saving ? null : _send, loading: _saving),
     ],

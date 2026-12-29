@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'customer_widgets.dart';
 import 'booking_steps.dart';
+import 'cancel_reason_page.dart';
+import 'order_support.dart';
 import 'customer_account.dart';
 import '../data/customer_api.dart';
 
@@ -179,7 +181,10 @@ class CustomerBookingDetail extends StatelessWidget {
   final CustomerStore store;
   final String id;
   Future<void> _cancel(BuildContext context) async {
-    final reason = await cPush<String>(context, const CustomerCancelPage());
+    final reason = await cPush<String>(
+      context,
+      const CancelReasonPage(sitter: false),
+    );
     if (reason != null && context.mounted) {
       await cAction(context, () => store.cancel(id, reason));
     }
@@ -243,6 +248,9 @@ class CustomerBookingDetail extends StatelessWidget {
               onTap: () => cPush(context, CustomerCareReport(booking: b)),
             ),
           BookingSteps(booking: b, load: () => store.bookingDetail(id)),
+          OrderClosureNote(booking: b),
+          // With the pet at the sitter's, only support can end the order.
+          if (b['status'] == 'active') SupportCard(booking: id),
           if (store.chatOpen(id) || store.thread(booking: id).isNotEmpty)
             cButton(
               // An ended chat stays with its order, to be read.
@@ -316,9 +324,8 @@ class CustomerBookingDetail extends StatelessWidget {
               'Bekor qilish',
               store.busy ? null : () => _cancel(context),
               secondary: true,
+              id: 'cancelBooking',
             ),
-          if (b['status'] == 'cancelled')
-            cCard(cText(b['cancelReason'] ?? 'Bekor qilingan')),
           cButton(
             'Yordam',
             () => cPush(context, CustomerHelpPage(store: store)),
@@ -327,43 +334,6 @@ class CustomerBookingDetail extends StatelessWidget {
         ],
       );
     },
-  );
-}
-
-class CustomerCancelPage extends StatefulWidget {
-  const CustomerCancelPage({super.key});
-  @override
-  State<CustomerCancelPage> createState() => _CustomerCancelPageState();
-}
-
-class _CustomerCancelPageState extends State<CustomerCancelPage> {
-  final _reason = TextEditingController();
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => CustomerPage(
-    title: 'Bekor qilish',
-    bottom: cButton('Bekor qilish', () {
-      if (_reason.text.trim().isEmpty) {
-        cNotice(context, 'Sababni yozing.');
-        return;
-      }
-      Navigator.pop(context, _reason.text.trim());
-    }, id: 'confirmCustomerCancel'),
-    children: [
-      cCard(
-        cText(
-          'Buyurtmani bekor qilishni tasdiqlaysizmi?',
-          size: 20,
-          bold: true,
-        ),
-      ),
-      cField(_reason, 'Sababni yozing', lines: 4, id: 'cancelReason'),
-    ],
   );
 }
 

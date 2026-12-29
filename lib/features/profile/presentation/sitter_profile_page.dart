@@ -1,5 +1,6 @@
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import '../../customer/data/customer_api.dart';
+import '../../customer/presentation/order_support.dart';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
 import 'package:momiq_app/core/widgets/momiq_empty_state.dart';
 import 'dart:convert';
@@ -829,6 +830,7 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
                           ],
                         ),
                       ),
+                      const SupportCard(),
                       field(
                         _message,
                         tr('Murojaatingiz', 'Your request', 'Ваше обращение'),

@@ -87,11 +87,18 @@ class SitterWorkStore extends ChangeNotifier {
     }
   }
 
-  /// `accept` or `reject` a request; `receive` the pet or `handover` it back,
-  /// each confirmed with [photos] of the pet.
-  Future<void> act(String id, String action, {List<String>? photos}) async {
+  /// `accept` a request; `reject` it or `cancel` an accepted order, both with
+  /// a [reason]; `receive` the pet or `handover` it back, each confirmed with
+  /// [photos] of the pet.
+  Future<void> act(
+    String id,
+    String action, {
+    List<String>? photos,
+    String? reason,
+  }) async {
     final result = await api!.request('POST', '/sitter/bookings/$id/$action', {
       'photos': ?photos,
+      'reason': ?reason,
     });
     if (_stale) return;
     bookings = _rows(result['bookings']);

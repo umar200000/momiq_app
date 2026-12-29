@@ -9,6 +9,8 @@ import 'package:momiq_app/core/widgets/swipe_to_confirm.dart';
 
 import '../../customer/data/customer_api.dart';
 import '../../customer/presentation/booking_steps.dart';
+import '../../customer/presentation/cancel_reason_page.dart';
+import '../../customer/presentation/order_support.dart';
 import '../../customer/presentation/customer_passport_photo.dart';
 import '../../customer/presentation/customer_widgets.dart';
 import '../data/sitter_work_store.dart';
@@ -66,27 +68,6 @@ Future<void> _run(BuildContext context, Future<void> Function() task) async {
   }
 }
 
-Future<bool> _confirm(BuildContext context, String question) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: listingSurface,
-        content: Text(question),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(lt('Yo‘q', 'No', 'Нет')),
-          ),
-          TextButton(
-            key: const ValueKey('confirmYes'),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(lt('Ha', 'Yes', 'Да')),
-          ),
-        ],
-      ),
-    ) ??
-    false;
-
 /// Accept / reject for a request; for an accepted order, taking the pet and
 /// handing it back. Those two are confirmed with photos on the order's page,
 /// so a card only leads there.
@@ -106,12 +87,23 @@ class SitterOrderActions extends StatefulWidget {
 
 class _SitterOrderActionsState extends State<SitterOrderActions> {
   String? _doing;
-  Future<void> _act(String action, [String? question]) async {
+
+  /// Declining a request and cancelling an accepted order both need a reason.
+  Future<void> _act(String action) async {
     if (_doing != null) return;
-    if (question != null && !await _confirm(context, question)) return;
-    if (!mounted) return;
+    String? reason;
+    if (action != 'accept') {
+      reason = await cPush<String>(
+        context,
+        CancelReasonPage(sitter: true, reject: action == 'reject'),
+      );
+      if (reason == null || !mounted) return;
+    }
     setState(() => _doing = action);
-    await _run(context, () => widget.store.act(widget.booking['id'], action));
+    await _run(
+      context,
+      () => widget.store.act(widget.booking['id'], action, reason: reason),
+    );
     if (mounted) setState(() => _doing = null);
   }
 
@@ -124,16 +116,7 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
           Expanded(
             child: cButton(
               lt('Rad etish', 'Decline', 'Отклонить'),
-              _doing == null
-                  ? () => _act(
-                      'reject',
-                      lt(
-                        'So‘rovni rad etasizmi?',
-                        'Decline this request?',
-                        'Отклонить заявку?',
-                      ),
-                    )
-                  : null,
+              _doing == null ? () => _act('reject') : null,
               secondary: true,
               loading: _doing == 'reject',
               id: 'rejectOrder-$id',
@@ -152,10 +135,30 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
       ),
       'accepted' || 'active' =>
         widget.detail
-            ? SitterStepPanel(
-                key: ValueKey('step-${widget.booking['status']}'),
-                store: widget.store,
-                booking: widget.booking,
+            ? Column(
+                children: [
+                  SitterStepPanel(
+                    key: ValueKey('step-${widget.booking['status']}'),
+                    store: widget.store,
+                    booking: widget.booking,
+                  ),
+                  // Until the pet is taken the sitter may still cancel; after
+                  // that only support can end the order.
+                  if (widget.booking['status'] == 'accepted')
+                    cButton(
+                      lt(
+                        'Buyurtmani bekor qilish',
+                        'Cancel the booking',
+                        'Отменить заказ',
+                      ),
+                      _doing == null ? () => _act('cancel') : null,
+                      secondary: true,
+                      loading: _doing == 'cancel',
+                      id: 'cancelOrder-$id',
+                    )
+                  else
+                    SupportCard(booking: id),
+                ],
               )
             : cButton(
                 _stepTitle(widget.booking),
@@ -583,11 +586,6 @@ class SitterOrderDetail extends StatelessWidget {
                     Icons.location_on_outlined,
                     '${b['address']['address'] ?? ''}',
                   ),
-                if (b['status'] == 'cancelled')
-                  cRow(
-                    Icons.info_outline,
-                    '${b['cancelReason'] ?? sitterBookingStatus('cancelled')}',
-                  ),
               ],
             ),
           ),
@@ -662,6 +660,7 @@ class SitterOrderDetail extends StatelessWidget {
             ),
           ),
           BookingSteps(booking: b, load: () => store.detail(id)),
+          OrderClosureNote(booking: b),
           for (final pet in bookingPets(b))
             cCard(
               Column(
