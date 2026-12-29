@@ -85,7 +85,9 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Enaga so‘rovni qabul qildi'), findsOneWidget);
     expect(find.text('Enaga bilan yozishish'), findsOneWidget);
-    expect(find.text('Bekor qilish'), findsOneWidget);
+    // Cancelling moved to the support page of the order.
+    expect(find.text('Bekor qilish'), findsNothing);
+    expect(find.byKey(const ValueKey('orderSupport')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

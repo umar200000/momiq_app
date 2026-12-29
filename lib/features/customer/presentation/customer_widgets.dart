@@ -130,6 +130,7 @@ Widget cButton(
   bool secondary = false,
   bool loading = false,
   IconData? icon,
+  Color? color,
 }) => SizedBox(
   width: double.infinity,
   child: Padding(
@@ -138,7 +139,7 @@ Widget cButton(
       onPressed: loading ? null : onTap,
       key: id == null ? null : ValueKey(id),
       style: FilledButton.styleFrom(
-        backgroundColor: secondary ? listingSurface : listingGold,
+        backgroundColor: secondary ? listingSurface : color ?? listingGold,
         foregroundColor: secondary ? AppColors.chocolate : Colors.white,
         minimumSize: const Size(0, 50),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -159,6 +160,53 @@ Widget cButton(
     ),
   ),
 );
+
+/// Taking the pet is green and handing it back is terracotta, everywhere an
+/// order shows which of the two comes next.
+const stageReceive = Color(0xFF2F8F5B);
+const stageReturn = Color(0xFFA8503C);
+
+/// The colour of an order's status: an accepted order waits for the pet to be
+/// taken, an active one for it to be handed back.
+Color bookingStageColor(Object? status) => switch (status) {
+  'accepted' => stageReceive,
+  'active' => stageReturn,
+  'completed' => const Color(0xFF6B5A4B),
+  'cancelled' => const Color(0xFF9A8F86),
+  _ => listingGold,
+};
+
+/// The status of an order as a coloured pill.
+Widget bookingStatusChip(String label, Object? status) {
+  final color = bookingStageColor(status);
+  return Align(
+    alignment: Alignment.centerLeft,
+    child: Container(
+      key: ValueKey('statusChip-$status'),
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: .45)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle, size: 8, color: color),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              ct(label),
+              style: profileText(12, bold: true).copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Widget cRow(IconData icon, String text) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 5),
   child: Row(

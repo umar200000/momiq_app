@@ -89,10 +89,9 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
   String? _doing;
 
   /// Declining a request and cancelling an accepted order both need a reason.
-  Future<void> _act(String action) async {
+  Future<void> _act(String action, {String? reason}) async {
     if (_doing != null) return;
-    String? reason;
-    if (action != 'accept') {
+    if (action != 'accept' && reason == null) {
       reason = await cPush<String>(
         context,
         CancelReasonPage(sitter: true, reject: action == 'reject'),
@@ -107,8 +106,37 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
     if (mounted) setState(() => _doing = null);
   }
 
+  /// Cancelling lives on the support page, which pops with the reason.
+  Future<void> _support() async {
+    final status = '${widget.booking['status']}';
+    final reason = await cPush<String>(
+      context,
+      OrderSupportPage(
+        booking: widget.booking['id'],
+        status: status,
+        sitter: true,
+      ),
+    );
+    if (reason == null || !mounted) return;
+    await _act(status == 'pending' ? 'reject' : 'cancel', reason: reason);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final actions = _actions(context);
+    if (!widget.detail) return actions;
+    return Column(
+      children: [
+        actions,
+        orderSupportButton(
+          _doing == null ? _support : null,
+          loading: _doing == 'cancel',
+        ),
+      ],
+    );
+  }
+
+  Widget _actions(BuildContext context) {
     final id = widget.booking['id'];
     return switch (widget.booking['status']) {
       'pending' => Row(
@@ -135,30 +163,10 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
       ),
       'accepted' || 'active' =>
         widget.detail
-            ? Column(
-                children: [
-                  SitterStepPanel(
-                    key: ValueKey('step-${widget.booking['status']}'),
-                    store: widget.store,
-                    booking: widget.booking,
-                  ),
-                  // Until the pet is taken the sitter may still cancel; after
-                  // that only support can end the order.
-                  if (widget.booking['status'] == 'accepted')
-                    cButton(
-                      lt(
-                        'Buyurtmani bekor qilish',
-                        'Cancel the booking',
-                        'Отменить заказ',
-                      ),
-                      _doing == null ? () => _act('cancel') : null,
-                      secondary: true,
-                      loading: _doing == 'cancel',
-                      id: 'cancelOrder-$id',
-                    )
-                  else
-                    SupportCard(booking: id),
-                ],
+            ? SitterStepPanel(
+                key: ValueKey('step-${widget.booking['status']}'),
+                store: widget.store,
+                booking: widget.booking,
               )
             : cButton(
                 _stepTitle(widget.booking),
@@ -166,7 +174,8 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
                   context,
                   SitterOrderDetail(store: widget.store, id: id),
                 ),
-                icon: Icons.photo_camera_outlined,
+                icon: _stepIcon(widget.booking),
+                color: bookingStageColor(widget.booking['status']),
                 id: 'openStep-$id',
               ),
       _ => const SizedBox.shrink(),
@@ -175,6 +184,11 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
 }
 
 bool _visit(CJson booking) => booking['service'] == 1;
+
+/// An arrow into the home for taking the pet, out of it for handing it back.
+IconData _stepIcon(CJson booking) => booking['status'] == 'accepted'
+    ? Icons.login_rounded
+    : Icons.logout_rounded;
 
 String _stepTitle(CJson booking) => booking['status'] == 'accepted'
     ? _visit(booking)
@@ -301,7 +315,31 @@ class _SitterStepPanelState extends State<SitterStepPanel> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          cText(_stepTitle(widget.booking), bold: true, size: 17),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: bookingStageColor(widget.booking['status']),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  _stepIcon(widget.booking),
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: cText(
+                  _stepTitle(widget.booking),
+                  bold: true,
+                  size: 17,
+                  color: bookingStageColor(widget.booking['status']),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 4),
           cText(
             lt(
@@ -393,6 +431,7 @@ class _SitterStepPanelState extends State<SitterStepPanel> {
           const SizedBox(height: 10),
           SwipeToConfirm(
             key: const ValueKey('stepSwipe'),
+            color: bookingStageColor(widget.booking['status']),
             label: _receive
                 ? visit
                       ? lt('Boshladim', 'I have started', 'Я начал(а)')
@@ -433,10 +472,9 @@ class SitterOrderCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   cText(bookingPetNames(booking), size: 20, bold: true),
-                  cText(
+                  bookingStatusChip(
                     sitterBookingStatus(booking['status']),
-                    color: listingGold,
-                    size: 13,
+                    booking['status'],
                   ),
                 ],
               ),
@@ -571,10 +609,9 @@ class SitterOrderDetail extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                cText(
+                bookingStatusChip(
                   sitterBookingStatus(b['status']),
-                  bold: true,
-                  color: listingGold,
+                  b['status'],
                 ),
                 cRow(Icons.home_outlined, ct(customerServices[b['service']])),
                 cRow(

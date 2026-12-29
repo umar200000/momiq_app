@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:momiq_app/core/localization/app_language.dart';
-import 'package:momiq_app/features/customer/data/customer_store.dart';
 import 'package:momiq_app/features/customer/presentation/cancel_reason_page.dart';
 import 'package:momiq_app/features/customer/presentation/customer_bookings.dart';
 import 'package:momiq_app/features/customer/presentation/order_support.dart';
+import 'package:momiq_app/features/customer/presentation/customer_widgets.dart';
 import 'package:momiq_app/features/home/data/sitter_work_store.dart';
 import 'package:momiq_app/features/home/presentation/sitter_work_views.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -144,6 +144,14 @@ void main() {
     expect(got, ['Ta’mir boshlandi']);
   });
 
+  Future<void> openSupport(WidgetTester t) async {
+    final button = find.byKey(const ValueKey('orderSupport'));
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pumpAndSettle();
+    expect(find.text('Qanday yordam kerak?'), findsOneWidget);
+  }
+
   testWidgets('with the pet in care the customer is sent to support', (
     t,
   ) async {
@@ -154,9 +162,12 @@ void main() {
     };
     final s = await customer([_order('BCARE', 'active')]);
     await show(t, CustomerBookingDetail(store: s, id: 'BCARE'));
-    expect(find.byKey(const ValueKey('cancelBooking')), findsNothing);
-    expect(find.byKey(const ValueKey('supportCard')), findsOneWidget);
+    // The order page itself only leads to support; nothing is cancelled there.
+    expect(find.text('Bekor qilish'), findsNothing);
+    await openSupport(t);
     expect(find.widgetWithText(SelectableText, 'BCARE'), findsOneWidget);
+    expect(find.text('Muddatidan oldin tugatish'), findsOneWidget);
+    expect(find.byKey(const ValueKey('cancelFromSupport')), findsNothing);
     expect(find.text('Telegram · @Rakhmdjonov'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('contactSupport')));
     await t.pump();
@@ -164,29 +175,47 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('before that the customer cancels with a reason', (t) async {
+  testWidgets('before that the customer cancels from the support page', (
+    t,
+  ) async {
     final s = await customer([_order('B1', 'accepted')]);
     await show(t, CustomerBookingDetail(store: s, id: 'B1'));
-    expect(find.byKey(const ValueKey('supportCard')), findsNothing);
-    await t.tap(find.byKey(const ValueKey('cancelBooking')));
+    expect(find.text('Bekor qilish'), findsNothing);
+    await openSupport(t);
+    expect(find.textContaining('enagaga ko‘rinadi'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('cancelFromSupport')));
     await t.pumpAndSettle();
     expect(find.text('Sababini ko‘rsating'), findsOneWidget);
-    expect(find.text('Safarim bekor bo‘ldi'), findsOneWidget);
+    await t.tap(find.text('Safarim bekor bo‘ldi'));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('confirmCancel')));
+    await t.pumpAndSettle();
+    // Both pages close and the cancel is sent; this store has no server, so
+    // the order page reports that it failed.
+    expect(find.text('Qanday yordam kerak?'), findsNothing);
+    expect(find.text('Sababini ko‘rsating'), findsNothing);
+    expect(
+      find.text('Amal bajarilmadi. Qayta urinib ko‘ring.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('orderSupport')), findsOneWidget);
   });
 
-  testWidgets('the sitter cancels an accepted order with a reason', (t) async {
+  testWidgets('the sitter cancels an accepted order from the support page', (
+    t,
+  ) async {
     final s = sitter([_order('B2', 'accepted')]);
     await show(t, SitterOrderDetail(store: s, id: 'B2'));
-    expect(find.byKey(const ValueKey('supportCard')), findsNothing);
-    final cancel = find.byKey(const ValueKey('cancelOrder-B2'));
-    await t.ensureVisible(cancel);
-    await t.tap(cancel);
+    expect(find.text('Buyurtmani bekor qilish'), findsNothing);
+    await openSupport(t);
+    expect(find.textContaining('mijozga ko‘rinadi'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('cancelFromSupport')));
     await t.pumpAndSettle();
-    expect(find.text('Buyurtmani bekor qilish'), findsWidgets);
     expect(find.text('Sog‘lig‘im yomonlashdi'), findsOneWidget);
-    // Leaving the page without a reason cancels nothing.
+    // Leaving without a reason cancels nothing and returns to support.
     await t.pageBack();
     await t.pumpAndSettle();
+    expect(find.text('Qanday yordam kerak?'), findsOneWidget);
     expect(s.bookings.single['status'], 'accepted');
   });
 
@@ -207,19 +236,44 @@ void main() {
   testWidgets('with the pet in care the sitter is sent to support', (t) async {
     final s = sitter([_order('BCARE', 'active')]);
     await show(t, SitterOrderDetail(store: s, id: 'BCARE'));
-    expect(find.byKey(const ValueKey('cancelOrder-BCARE')), findsNothing);
-    expect(find.byKey(const ValueKey('supportCard')), findsOneWidget);
-    expect(find.textContaining('faqat support yakunlay oladi'), findsOneWidget);
+    await openSupport(t);
+    expect(find.byKey(const ValueKey('cancelFromSupport')), findsNothing);
+    expect(find.textContaining('o‘zingiz bekor qila olmaysiz'), findsOneWidget);
+    expect(find.byKey(const ValueKey('contactSupport')), findsOneWidget);
   });
 
-  testWidgets('no support button when the operator removed the contact', (
+  testWidgets('without a support contact the page still explains cancelling', (
     t,
   ) async {
     SupportContact.debugSet('');
-    final s = sitter([_order('BCARE', 'active')]);
-    await show(t, SitterOrderDetail(store: s, id: 'BCARE'));
-    expect(find.byKey(const ValueKey('supportCard')), findsNothing);
+    final s = sitter([_order('B2', 'accepted')]);
+    await show(t, SitterOrderDetail(store: s, id: 'B2'));
+    await openSupport(t);
     expect(find.byKey(const ValueKey('contactSupport')), findsNothing);
+    expect(find.byKey(const ValueKey('cancelFromSupport')), findsOneWidget);
+  });
+
+  testWidgets('taking and handing back look different', (t) async {
+    final s = sitter([_order('B2', 'accepted'), _order('B3', 'active')]);
+    await show(
+      t,
+      Scaffold(
+        body: SingleChildScrollView(child: SitterOrdersView(store: s)),
+      ),
+    );
+    await t.tap(find.byKey(const ValueKey('sitterOrderTab-1')));
+    await t.pump();
+    Color? fill(String id) => t
+        .widget<FilledButton>(find.byKey(ValueKey('openStep-$id')))
+        .style
+        ?.backgroundColor
+        ?.resolve({});
+    expect(fill('B2'), stageReceive);
+    expect(fill('B3'), stageReturn);
+    expect(find.byIcon(Icons.login_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.logout_rounded), findsOneWidget);
+    expect(find.byKey(const ValueKey('statusChip-accepted')), findsOneWidget);
+    expect(find.byKey(const ValueKey('statusChip-active')), findsOneWidget);
   });
 
   testWidgets('both sides see who ended the order and why', (t) async {

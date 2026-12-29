@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'customer_widgets.dart';
 import 'booking_steps.dart';
-import 'cancel_reason_page.dart';
 import 'order_support.dart';
 import 'customer_account.dart';
 import '../data/customer_api.dart';
@@ -123,10 +122,9 @@ class _CustomerOrdersState extends State<CustomerOrders> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             cText(bookingPetNames(b), size: 23, bold: true),
-                            cText(
+                            bookingStatusChip(
                               bookingStatus(b['status']),
-                              color: listingGold,
-                              size: 13,
+                              b['status'],
                             ),
                           ],
                         ),
@@ -180,10 +178,12 @@ class CustomerBookingDetail extends StatelessWidget {
   });
   final CustomerStore store;
   final String id;
-  Future<void> _cancel(BuildContext context) async {
+
+  /// Cancelling lives on the support page, which pops with the reason.
+  Future<void> _support(BuildContext context, String status) async {
     final reason = await cPush<String>(
       context,
-      const CancelReasonPage(sitter: false),
+      OrderSupportPage(booking: id, status: status, sitter: false),
     );
     if (reason != null && context.mounted) {
       await cAction(context, () => store.cancel(id, reason));
@@ -205,11 +205,7 @@ class CustomerBookingDetail extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                cText(
-                  bookingStatus(b['status']),
-                  bold: true,
-                  color: listingGold,
-                ),
+                bookingStatusChip(bookingStatus(b['status']), b['status']),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -249,8 +245,6 @@ class CustomerBookingDetail extends StatelessWidget {
             ),
           BookingSteps(booking: b, load: () => store.bookingDetail(id)),
           OrderClosureNote(booking: b),
-          // With the pet at the sitter's, only support can end the order.
-          if (b['status'] == 'active') SupportCard(booking: id),
           if (store.chatOpen(id) || store.thread(booking: id).isNotEmpty)
             cButton(
               // An ended chat stays with its order, to be read.
@@ -318,13 +312,9 @@ class CustomerBookingDetail extends StatelessWidget {
               () =>
                   cPush(context, CustomerReviewPage(store: store, booking: b)),
             ),
-          // Once the sitter has the pet, the order ends with the handover only.
-          if (['pending', 'accepted'].contains(b['status']))
-            cButton(
-              'Bekor qilish',
-              store.busy ? null : () => _cancel(context),
-              secondary: true,
-              id: 'cancelBooking',
+          if (['pending', 'accepted', 'active'].contains(b['status']))
+            orderSupportButton(
+              store.busy ? null : () => _support(context, b['status']),
             ),
           cButton(
             'Yordam',
