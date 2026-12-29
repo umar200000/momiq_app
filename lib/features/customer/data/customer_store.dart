@@ -116,6 +116,10 @@ class CustomerStore extends ChangeNotifier {
 
   /// [orders] also reloads the order list, as a pull-to-refresh does.
   Future<void> refreshRemote({bool orders = false}) async {
+    // A pull-to-refresh waits for the poll in flight instead of being dropped.
+    while (orders && _syncing && !_disposed) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     if (api == null || busy || _syncing || _disposed) return;
     _syncing = true;
     try {

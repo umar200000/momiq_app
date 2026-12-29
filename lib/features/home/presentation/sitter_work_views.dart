@@ -1,3 +1,4 @@
+import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -740,7 +741,7 @@ class _SitterChatPageState extends State<SitterChatPage> {
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(12),
                                     child: Image.memory(
-                                      base64Decode(m['image']),
+                                      photoBytes(m['image']),
                                       width: 220,
                                       errorBuilder: (_, _, _) => const Icon(
                                         Icons.broken_image_outlined,

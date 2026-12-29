@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import 'package:flutter/material.dart';
 
 class CustomerPassportPhoto extends StatelessWidget {
@@ -6,7 +6,7 @@ class CustomerPassportPhoto extends StatelessWidget {
   final String photo;
   @override
   Widget build(BuildContext context) {
-    final bytes = base64Decode(photo);
+    final bytes = photoBytes(photo);
     return GestureDetector(
       onTap: () => showDialog<void>(
         context: context,

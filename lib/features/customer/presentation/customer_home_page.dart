@@ -1,3 +1,4 @@
+import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import '../data/customer_api.dart';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
 import 'customer_home_design.dart';
@@ -5,7 +6,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../core/widgets/momiq_shimmer.dart';
 import '../data/customer_feed_repository.dart';
 import '../data/customer_location_service.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/localization/app_language.dart';
 import '../../../core/theme/app_colors.dart';
@@ -71,6 +71,15 @@ class _CustomerHomePageState extends State<CustomerHomePage>
       }
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  bool _reloading = false;
+
+  /// Pull-to-refresh on the orders and chats tabs.
+  Future<void> _reload() async {
+    setState(() => _reloading = true);
+    await _store.refreshRemote(orders: true);
+    if (mounted) setState(() => _reloading = false);
   }
 
   Future<void> _refreshFeed({bool showShimmer = true}) =>
@@ -461,7 +470,7 @@ class _CustomerHomePageState extends State<CustomerHomePage>
                     backgroundColor: listingBackground,
                     backgroundImage: p['photo'] == null
                         ? null
-                        : MemoryImage(base64Decode(p['photo'])),
+                        : MemoryImage(photoBytes(p['photo'])),
                     child: p['photo'] == null
                         ? const Icon(
                             Icons.person_outline_rounded,
@@ -626,9 +635,7 @@ class _CustomerHomePageState extends State<CustomerHomePage>
                     notificationPredicate: (notification) =>
                         _tab < 3 && notification.depth == 0,
                     // Pulling down reloads the feed, or the orders and chats.
-                    onRefresh: () => _tab == 0
-                        ? _refreshFeed()
-                        : _store.refreshRemote(orders: true),
+                    onRefresh: () => _tab == 0 ? _refreshFeed() : _reload(),
                     child: ListView(
                       key: ValueKey('customerTab-$_tab'),
                       physics: const AlwaysScrollableScrollPhysics(),
@@ -647,8 +654,14 @@ class _CustomerHomePageState extends State<CustomerHomePage>
                                   ),
                                 ]
                               : _home(),
-                        1 => [CustomerOrders(store: _store)],
-                        2 => [CustomerChatList(store: _store)],
+                        1 => [
+                          if (_reloading) const _ReloadBar(),
+                          CustomerOrders(store: _store),
+                        ],
+                        2 => [
+                          if (_reloading) const _ReloadBar(),
+                          CustomerChatList(store: _store),
+                        ],
                         _ => _profile(),
                       },
                     ),
@@ -690,6 +703,20 @@ class _CustomerHomePageState extends State<CustomerHomePage>
           ],
         ),
       ),
+    ),
+  );
+}
+
+class _ReloadBar extends StatelessWidget {
+  const _ReloadBar();
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.only(bottom: 12),
+    child: LinearProgressIndicator(
+      key: ValueKey('customerReloading'),
+      minHeight: 3,
+      color: listingGold,
+      backgroundColor: listingBorder,
     ),
   );
 }

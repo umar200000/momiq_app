@@ -1,3 +1,4 @@
+import '../../../listings/data/listing_store.dart';
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import '../../../customer/data/customer_api.dart';
 import '../../../role_selection/presentation/pages/role_selection_page.dart';
@@ -559,8 +560,14 @@ class _SitterHomePageState extends State<SitterHomePage> {
                             (_tab == 3 && _work.threads.isEmpty);
                         return RefreshIndicator(
                           color: AppColors.brown,
-                          // Pulling down reloads the orders and the chats.
-                          onRefresh: () => _work.refresh(orders: true),
+                          // Every tab but the profile reloads on pull-down.
+                          notificationPredicate: (notification) =>
+                              _tab != 4 && notification.depth == 0,
+                          onRefresh: () => _tab == 2
+                              ? ListingStore.instance.reload().catchError(
+                                  (_) {},
+                                )
+                              : _work.refresh(orders: true),
                           child: SingleChildScrollView(
                             key: ValueKey('homeTab-$_tab'),
                             physics: const AlwaysScrollableScrollPhysics(),

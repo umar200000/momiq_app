@@ -116,6 +116,13 @@ class ListingStore extends ChangeNotifier {
   int get maxCapacity => housing == HousingType.apartment ? 1 : 3;
   ServiceListing? operator [](ServiceType type) => _listings[type];
 
+  /// Reads the listings again, as a pull-to-refresh does.
+  Future<void> reload() {
+    if (busy) return Future<void>.value();
+    _loaded = false;
+    return load();
+  }
+
   Future<void> load() {
     if (_loaded) return Future<void>.value();
     return _loading ??= _read()

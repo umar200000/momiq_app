@@ -1,3 +1,4 @@
+import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import 'customer_passport_photo.dart';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
@@ -991,7 +992,7 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
                                   builder: (context) => Dialog(
                                     child: InteractiveViewer(
                                       child: Image.memory(
-                                        base64Decode(m['image']),
+                                        photoBytes(m['image']),
                                       ),
                                     ),
                                   ),
@@ -999,7 +1000,7 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(12),
                                   child: Image.memory(
-                                    base64Decode(m['image']),
+                                    photoBytes(m['image']),
                                     width: 220,
                                   ),
                                 ),

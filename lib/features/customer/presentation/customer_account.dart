@@ -1,3 +1,4 @@
+import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import '../../onboarding/data/profile_photo_source.dart';
 import 'customer_home_page.dart';
 import 'dart:convert';
@@ -444,7 +445,7 @@ class _CustomerProfileFormState extends State<CustomerProfileForm> {
               backgroundColor: listingSurface,
               backgroundImage: _photo == null
                   ? null
-                  : MemoryImage(base64Decode(_photo!)),
+                  : MemoryImage(photoBytes(_photo!)),
               child: _photo == null
                   ? const Icon(Icons.person_outline, size: 50)
                   : null,

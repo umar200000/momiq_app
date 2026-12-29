@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import '../../../core/widgets/momiq_scaffold.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -339,6 +339,10 @@ class CustomerHomePhotos extends StatelessWidget {
         .whereType<String>()
         .toList();
     if (photos.isEmpty) return const SizedBox.shrink();
+    // A feed card carries one photo of the gallery; the count is of all of them.
+    final total = sitter['homePhotoCount'] is int
+        ? sitter['homePhotoCount'] as int
+        : photos.length;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
@@ -348,11 +352,7 @@ class CustomerHomePhotos extends StatelessWidget {
             children: [
               Expanded(child: cText('Uy sharoiti', bold: true, size: 16)),
               cText(
-                lt(
-                  '${photos.length} ta rasm',
-                  '${photos.length} photos',
-                  '${photos.length} фото',
-                ),
+                lt('$total ta rasm', '$total photos', '$total фото'),
                 size: 12,
               ),
             ],
@@ -380,8 +380,9 @@ class CustomerHomePhotos extends StatelessWidget {
                           child: AspectRatio(
                             aspectRatio: 1.1,
                             child: Image.memory(
-                              base64Decode(photos[i]),
+                              photoBytes(photos[i]),
                               fit: BoxFit.cover,
+                              gaplessPlayback: true,
                               errorBuilder: (_, _, _) =>
                                   const Icon(Icons.broken_image_outlined),
                             ),
@@ -493,7 +494,7 @@ class _ZoomableHomePhotoState extends State<_ZoomableHomePhoto> {
     maxScale: 4,
     panEnabled: _zoomed,
     child: Image.memory(
-      base64Decode(widget.index),
+      photoBytes(widget.index),
       fit: BoxFit.contain,
       errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
     ),

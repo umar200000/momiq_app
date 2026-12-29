@@ -33,6 +33,10 @@ class SitterWorkStore extends ChangeNotifier {
 
   /// Chat is read on every tick; orders carry photos and are read less often.
   Future<void> refresh({bool orders = false}) async {
+    // A pull-to-refresh waits for the poll in flight instead of being dropped.
+    while (orders && _syncing && !_disposed) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     if (api == null || _syncing || _disposed) return;
     _syncing = true;
     try {

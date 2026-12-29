@@ -1,7 +1,7 @@
+import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import 'dart:typed_data';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/localization/app_language.dart';
@@ -264,7 +264,7 @@ class SitterPortrait extends StatelessWidget {
     Uint8List? bytes;
     if (index is String) {
       try {
-        bytes = base64Decode(index as String);
+        bytes = photoBytes(index as String);
       } catch (_) {}
     }
     return ClipRRect(
@@ -277,6 +277,7 @@ class SitterPortrait extends StatelessWidget {
             : Image.memory(
                 bytes,
                 fit: BoxFit.cover,
+                gaplessPlayback: true,
                 errorBuilder: (_, _, _) => const Icon(Icons.person_outline),
               ),
       ),
@@ -297,7 +298,11 @@ class CustomerPetArt extends StatelessWidget {
         width: size,
         height: size,
         child: photo != null
-            ? Image.memory(base64Decode(photo as String), fit: BoxFit.cover)
+            ? Image.memory(
+                photoBytes(photo as String),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              )
             : pet['type'] == 'Boshqa'
             ? Container(
                 color: listingSurface,
