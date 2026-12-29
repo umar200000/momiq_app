@@ -298,36 +298,62 @@ class _SitterHomePageState extends State<SitterHomePage> {
       cat: true,
     ),
     card(
-      Column(
+      Row(
+        key: const ValueKey('sitterProfileCard'),
         children: [
-          avatar(radius: 44),
-          const SizedBox(height: 12),
-          text(fullName, size: 21, bold: true),
-          const SizedBox(height: 8),
-          pill(t('Enaga', 'Pet sitter', 'Няня')),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: const BoxDecoration(
+              color: AppColors.yellow,
+              shape: BoxShape.circle,
+            ),
+            child: avatar(radius: 28),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  fullName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: profileText(18, bold: true),
+                ),
+                const SizedBox(height: 6),
+                pill(t('Enaga', 'Pet sitter', 'Няня')),
+              ],
+            ),
+          ),
         ],
       ),
     ),
+    // Each entry keeps its SitterProfilePage section number.
     for (final entry in [
       (
-        Icons.manage_accounts_outlined,
-        t('Profilni tahrirlash', 'Edit profile', 'Редактировать профиль'),
+        0,
+        (
+          Icons.manage_accounts_outlined,
+          t('Profilni tahrirlash', 'Edit profile', 'Редактировать профиль'),
+        ),
       ),
       (
-        Icons.event_available_outlined,
-        t('Ish jadvali', 'Availability', 'График работы'),
+        2,
+        (
+          Icons.star_outline_rounded,
+          t('Mijozlar fikrlari', 'Client reviews', 'Отзывы клиентов'),
+        ),
       ),
       (
-        Icons.star_outline_rounded,
-        t('Mijozlar fikrlari', 'Client reviews', 'Отзывы клиентов'),
+        3,
+        (
+          Icons.notifications_none_rounded,
+          t('Bildirishnomalar', 'Notifications', 'Уведомления'),
+        ),
       ),
-      (
-        Icons.notifications_none_rounded,
-        t('Bildirishnomalar', 'Notifications', 'Уведомления'),
-      ),
-      (Icons.help_outline_rounded, t('Yordam', 'Help', 'Помощь')),
-      (Icons.language_rounded, t('Til', 'Language', 'Язык')),
-    ].indexed)
+      (4, (Icons.help_outline_rounded, t('Yordam', 'Help', 'Помощь'))),
+      (5, (Icons.language_rounded, t('Til', 'Language', 'Язык'))),
+    ])
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Material(
