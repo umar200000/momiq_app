@@ -37,7 +37,8 @@ class SitterHomePage extends StatefulWidget {
   State<SitterHomePage> createState() => _SitterHomePageState();
 }
 
-class _SitterHomePageState extends State<SitterHomePage> {
+class _SitterHomePageState extends State<SitterHomePage>
+    with WidgetsBindingObserver {
   late String _firstName = widget.firstName;
   late String _lastName = widget.lastName;
   Uint8List? _profileAvatar;
@@ -53,10 +54,18 @@ class _SitterHomePageState extends State<SitterHomePage> {
     _loadProfile();
     _work.addListener(_workChanged);
     _work.load().catchError((_) {});
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Polling pauses while the app is in the background; catch up on return.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _work.refresh(orders: true);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _work.removeListener(_workChanged);
     _work.dispose();
     super.dispose();
@@ -629,11 +638,17 @@ class _SitterHomePageState extends State<SitterHomePage> {
             5,
             (index) => NavigationDestination(
               key: ValueKey('homeNav-$index'),
-              icon: SvgPicture.asset(
-                'assets/svg/nav_${icons[index]}.svg',
-                width: 27,
-                height: 27,
-                excludeFromSemantics: true,
+              // New requests are counted on the orders tab until answered.
+              icon: Badge(
+                key: index == 1 ? const ValueKey('newOrdersBadge') : null,
+                isLabelVisible: index == 1 && _orders('pending').isNotEmpty,
+                label: Text('${_orders('pending').length}'),
+                child: SvgPicture.asset(
+                  'assets/svg/nav_${icons[index]}.svg',
+                  width: 27,
+                  height: 27,
+                  excludeFromSemantics: true,
+                ),
               ),
               selectedIcon: SvgPicture.asset(
                 'assets/svg/nav_${icons[index]}.svg',

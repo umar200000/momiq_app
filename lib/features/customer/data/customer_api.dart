@@ -87,6 +87,22 @@ class CustomerApi {
     return active = CustomerApi(token, user);
   }
 
+  bool _noStamps = false;
+
+  /// Short fingerprints of this account's orders and chats. A poll asks for
+  /// them first and reloads a list only when its fingerprint has changed.
+  /// Null when the server does not offer them.
+  Future<Map<String, dynamic>?> stamps() async {
+    if (_noStamps) return null;
+    try {
+      return await request('GET', '/sync');
+    } on CustomerApiException catch (e) {
+      if (e.status != 404) rethrow;
+      _noStamps = true;
+      return null;
+    }
+  }
+
   static Future<void> clearLocal() async {
     sessionVersion++;
     active = null;

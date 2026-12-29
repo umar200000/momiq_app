@@ -18,17 +18,16 @@ class SitterWorkStore extends ChangeNotifier {
   int _ticks = 0;
   // What the last poll delivered, to tell a quiet poll from one with news.
   String? _seen, _ordersSeen;
+  // The server's fingerprints of the lists as they were last loaded.
+  Object? _chatStamp, _ordersStamp;
   final int _session = CustomerApi.sessionVersion;
 
   bool get _stale => _disposed || _session != CustomerApi.sessionVersion;
 
   Future<void> load() async {
-    api ??= await CustomerApi.restore();
-    if (api != null) {
-      await refresh(orders: true);
-      if (!_disposed) {
-        _timer = Timer.periodic(const Duration(seconds: 4), (_) => refresh());
-      }
+    await refresh(orders: true);
+    if (!_disposed) {
+      _timer ??= Timer.periodic(const Duration(seconds: 3), (_) => refresh());
     }
     loaded = true;
     _changed();
@@ -40,18 +39,35 @@ class SitterWorkStore extends ChangeNotifier {
     while (orders && _syncing && !_disposed) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    if (api == null || _syncing || _disposed) return;
+    if (_syncing || _disposed) return;
     _syncing = true;
     var changed = true;
     try {
-      final chat = await api!.request('GET', '/sitter/messages');
-      final list = orders || ++_ticks % 4 == 0
+      // The session may not have been readable yet when the page opened.
+      api ??= await CustomerApi.restore();
+      if (api == null) {
+        changed = false;
+        return;
+      }
+      // A new order or message shows within one tick: the fingerprints are
+      // tiny, and the lists (which carry photos) load only when they change.
+      final stamp = await api!.stamps();
+      final chat = orders || stamp == null || stamp['sitterChat'] != _chatStamp
+          ? await api!.request('GET', '/sitter/messages')
+          : null;
+      final list =
+          orders ||
+              (stamp == null
+                  ? ++_ticks % 4 == 0
+                  : stamp['sitterOrders'] != _ordersStamp)
           ? await api!.request('GET', '/sitter/bookings')
           : null;
       if (_stale) return;
+      if (chat != null) _chatStamp = stamp?['sitterChat'];
+      if (list != null) _ordersStamp = stamp?['sitterOrders'];
       // A poll with nothing new must not rebuild the screens: that made
       // photos flicker.
-      final seen = jsonEncode(chat);
+      final seen = chat == null ? _seen : jsonEncode(chat);
       final ordersSeen = list == null ? _ordersSeen : jsonEncode(list);
       if (seen == _seen && ordersSeen == _ordersSeen && error == null) {
         changed = false;
@@ -59,7 +75,7 @@ class SitterWorkStore extends ChangeNotifier {
       }
       _seen = seen;
       _ordersSeen = ordersSeen;
-      _chat(chat);
+      if (chat != null) _chat(chat);
       if (list != null) bookings = _rows(list['bookings']);
       error = null;
     } catch (e) {

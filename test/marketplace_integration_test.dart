@@ -130,7 +130,8 @@ void main() {
       expect(work.canChat(customerId, listing), isTrue);
       expect(work.threads.single['customer'], customerId);
       expect(work.customerName(customerId), 'Sinov Mijoz');
-      await store.refreshRemote(orders: true);
+      // An ordinary poll, as the timer runs it, must bring the news.
+      await store.refreshRemote();
       expect(store.canChat(listing), isTrue);
       await store.send(listing, 'Salom');
       await work.refresh();
@@ -172,7 +173,7 @@ void main() {
         store.list('bookings').firstWhere((b) => b['id'] == second)['status'],
         'cancelled',
       );
-      await work.refresh(orders: true);
+      await work.refresh();
       expect(
         work.bookings.firstWhere((b) => b['id'] == second)['cancelReason'],
         'TEST reja o‘zgardi',

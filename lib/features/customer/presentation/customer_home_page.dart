@@ -270,6 +270,8 @@ class _CustomerHomePageState extends State<CustomerHomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Polling pauses while the app is in the background; catch up on return.
+    if (state == AppLifecycleState.resumed) _store.refreshRemote(orders: true);
     if (state == AppLifecycleState.resumed && _waitingSettings) {
       _waitingSettings = false;
       if (_locating) {

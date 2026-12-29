@@ -91,7 +91,9 @@ class CustomerStore extends ChangeNotifier {
   bool _syncing = false;
   int _ticks = 0;
   // What the last poll delivered, to tell a quiet poll from one with news.
-  String? _seen, _ordersSeen;
+  String? _seen, _ordersSeen, _chatSeen;
+  // The server's fingerprints of the lists as they were last loaded.
+  Object? _chatStamp, _ordersStamp;
   String? syncError;
   bool get remote => api != null;
   String get _cacheKey =>
@@ -126,31 +128,51 @@ class CustomerStore extends ChangeNotifier {
     _syncing = true;
     var changed = true;
     try {
-      final account = await api!.request('GET', '/me');
-      final messages = await api!.request('GET', '/messages');
-      // Orders carry photos, so they are refreshed less often than chat.
-      final bookings = orders || ++_ticks % 4 == 0
+      // An accepted order or a reply shows within one tick: the fingerprints
+      // are tiny, and the lists (which carry photos) load only on a change.
+      final stamp = await api!.stamps();
+      final tick = _ticks++;
+      final account = orders || stamp == null || tick % 5 == 0
+          ? await api!.request('GET', '/me')
+          : null;
+      final messages = orders || stamp == null || stamp['chat'] != _chatStamp
+          ? await api!.request('GET', '/messages')
+          : null;
+      final bookings =
+          orders ||
+              (stamp == null ? tick % 4 == 3 : stamp['orders'] != _ordersStamp)
           ? await api!.request('GET', '/bookings')
           : null;
       if (_disposed || busy) return;
       if (_disposed || _sessionVersion != CustomerApi.sessionVersion) return;
+      if (messages != null) _chatStamp = stamp?['chat'];
+      if (bookings != null) _ordersStamp = stamp?['orders'];
       // Most polls bring nothing new. Rebuilding every screen for them made
       // photos and the map flicker, so listeners hear only about real changes.
-      final seen = jsonEncode([account['account'], messages['messages']]);
+      final seen = account == null ? _seen : jsonEncode(account['account']);
+      final chatSeen = messages == null
+          ? _chatSeen
+          : jsonEncode(messages['messages']);
       final ordersSeen = bookings == null
           ? _ordersSeen
           : jsonEncode(bookings['bookings']);
-      if (seen == _seen && ordersSeen == _ordersSeen && syncError == null) {
+      if (seen == _seen &&
+          chatSeen == _chatSeen &&
+          ordersSeen == _ordersSeen &&
+          syncError == null) {
         changed = false;
         return;
       }
       _seen = seen;
+      _chatSeen = chatSeen;
       _ordersSeen = ordersSeen;
-      _data.addAll(Map<String, dynamic>.from(account['account']));
-      await CustomerApi.rememberAccount(
-        Map<String, dynamic>.from(account['account']),
-      );
-      _data['messages'] = messages['messages'];
+      if (account != null) {
+        _data.addAll(Map<String, dynamic>.from(account['account']));
+        await CustomerApi.rememberAccount(
+          Map<String, dynamic>.from(account['account']),
+        );
+      }
+      if (messages != null) _data['messages'] = messages['messages'];
       if (bookings != null) _data['bookings'] = bookings['bookings'];
       if (AppLanguage.current.value != _data['language']) {
         await AppLanguage.select(_data['language'] ?? 'uz');
