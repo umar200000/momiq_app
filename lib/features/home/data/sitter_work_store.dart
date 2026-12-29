@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -15,6 +16,8 @@ class SitterWorkStore extends ChangeNotifier {
   Timer? _timer;
   bool _syncing = false, _disposed = false;
   int _ticks = 0;
+  // What the last poll delivered, to tell a quiet poll from one with news.
+  String? _seen, _ordersSeen;
   final int _session = CustomerApi.sessionVersion;
 
   bool get _stale => _disposed || _session != CustomerApi.sessionVersion;
@@ -39,20 +42,32 @@ class SitterWorkStore extends ChangeNotifier {
     }
     if (api == null || _syncing || _disposed) return;
     _syncing = true;
+    var changed = true;
     try {
       final chat = await api!.request('GET', '/sitter/messages');
       final list = orders || ++_ticks % 4 == 0
           ? await api!.request('GET', '/sitter/bookings')
           : null;
       if (_stale) return;
+      // A poll with nothing new must not rebuild the screens: that made
+      // photos flicker.
+      final seen = jsonEncode(chat);
+      final ordersSeen = list == null ? _ordersSeen : jsonEncode(list);
+      if (seen == _seen && ordersSeen == _ordersSeen && error == null) {
+        changed = false;
+        return;
+      }
+      _seen = seen;
+      _ordersSeen = ordersSeen;
       _chat(chat);
       if (list != null) bookings = _rows(list['bookings']);
       error = null;
     } catch (e) {
+      changed = error != '$e';
       error = '$e';
     } finally {
       _syncing = false;
-      _changed();
+      if (changed) _changed();
     }
   }
 

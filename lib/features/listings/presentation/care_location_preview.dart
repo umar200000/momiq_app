@@ -82,7 +82,13 @@ class _CareLocationPreviewState extends State<CareLocationPreview>
   @override
   void didUpdateWidget(CareLocationPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.location != widget.location) _move();
+    // Parents rebuild with an equal location in a new object. Moving the native
+    // map for that redraws it, and on Android the whole screen flickers.
+    final before = oldWidget.location, now = widget.location;
+    if (before?.latitude != now?.latitude ||
+        before?.longitude != now?.longitude) {
+      _move();
+    }
   }
 
   @override
@@ -108,6 +114,7 @@ class _CareLocationPreviewState extends State<CareLocationPreview>
               Positioned.fill(
                 child: _ready
                     ? IgnorePointer(
+                        key: const ValueKey('careMap'),
                         child: YandexMap(
                           onMapCreated: (window) {
                             if (!mounted) return;

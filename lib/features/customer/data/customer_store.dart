@@ -90,6 +90,8 @@ class CustomerStore extends ChangeNotifier {
   Timer? _syncTimer;
   bool _syncing = false;
   int _ticks = 0;
+  // What the last poll delivered, to tell a quiet poll from one with news.
+  String? _seen, _ordersSeen;
   String? syncError;
   bool get remote => api != null;
   String get _cacheKey =>
@@ -122,6 +124,7 @@ class CustomerStore extends ChangeNotifier {
     }
     if (api == null || busy || _syncing || _disposed) return;
     _syncing = true;
+    var changed = true;
     try {
       final account = await api!.request('GET', '/me');
       final messages = await api!.request('GET', '/messages');
@@ -131,6 +134,18 @@ class CustomerStore extends ChangeNotifier {
           : null;
       if (_disposed || busy) return;
       if (_disposed || _sessionVersion != CustomerApi.sessionVersion) return;
+      // Most polls bring nothing new. Rebuilding every screen for them made
+      // photos and the map flicker, so listeners hear only about real changes.
+      final seen = jsonEncode([account['account'], messages['messages']]);
+      final ordersSeen = bookings == null
+          ? _ordersSeen
+          : jsonEncode(bookings['bookings']);
+      if (seen == _seen && ordersSeen == _ordersSeen && syncError == null) {
+        changed = false;
+        return;
+      }
+      _seen = seen;
+      _ordersSeen = ordersSeen;
       _data.addAll(Map<String, dynamic>.from(account['account']));
       await CustomerApi.rememberAccount(
         Map<String, dynamic>.from(account['account']),
@@ -142,10 +157,11 @@ class CustomerStore extends ChangeNotifier {
       }
       syncError = null;
     } catch (e) {
+      changed = syncError != e.toString();
       if (!_disposed) syncError = e.toString();
     } finally {
       _syncing = false;
-      if (!_disposed) notifyListeners();
+      if (!_disposed && changed) notifyListeners();
     }
   }
 
