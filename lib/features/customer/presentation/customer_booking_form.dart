@@ -6,6 +6,7 @@ import 'customer_availability.dart';
 import '../../listings/data/listing_store.dart' show CareLocation;
 import '../../listings/presentation/care_location_page.dart';
 import 'package:flutter/material.dart';
+import '../data/customer_api.dart';
 import 'customer_widgets.dart';
 import 'customer_account.dart';
 import 'customer_bookings.dart';
@@ -173,13 +174,9 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
         },
         from: _dates!.start,
         to: _dates!.end,
+        // Care at the sitter's place uses the address of their listing.
         address:
-            _address ??
-            {
-              'latitude': 41.2995,
-              'longitude': 69.2726,
-              'address': 'Toshkent, Oybek ko‘chasi, 12',
-            },
+            _address ?? CJson.from(widget.sitter['location'] as Map? ?? {}),
       );
       if (mounted) {
         Navigator.of(context).pushReplacement(
@@ -188,11 +185,19 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
           ),
         );
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         cNotice(
           context,
-          'So‘rov saqlanmadi. Sanalar va ma’lumotlarni tekshiring.',
+          e is CustomerApiException
+              ? e.message
+              : e is StateError
+              ? e.message
+              : lt(
+                  'So‘rov yuborilmadi. Qayta urinib ko‘ring.',
+                  'The request was not sent. Please try again.',
+                  'Заявка не отправлена. Повторите попытку.',
+                ),
         );
       }
     } finally {

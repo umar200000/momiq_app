@@ -7,6 +7,7 @@ import '../../listings/data/listing_store.dart' show CareLocation;
 import '../../listings/presentation/care_location_preview.dart';
 import 'customer_widgets.dart';
 import 'customer_booking_form.dart';
+import 'customer_bookings.dart';
 import '../../listings/presentation/external_map_picker.dart';
 
 class SitterCard extends StatelessWidget {
@@ -123,10 +124,14 @@ class _CustomerSearchPageState extends State<CustomerSearchPage> {
                 ) &&
                 (_filter['pet'] == '' ||
                     (s['pets'] as List).contains(_filter['pet'])) &&
-                s['price'] >= _filter['min'] &&
-                s['price'] <= _filter['max'] &&
-                s['distance'] <= _filter['distance'] &&
-                (_filter['rating'] != true || s['rating'] >= 4.8),
+                // A sitter with no price, distance or rating yet is not an error.
+                (s['price'] is! num ||
+                    (s['price'] >= _filter['min'] &&
+                        s['price'] <= _filter['max'])) &&
+                (s['distance'] is! num ||
+                    s['distance'] <= _filter['distance']) &&
+                (_filter['rating'] != true ||
+                    (s['rating'] is num && s['rating'] >= 4.8)),
           )
           .toList();
       return CustomerPage(
@@ -172,7 +177,25 @@ class _CustomerSearchPageState extends State<CustomerSearchPage> {
             ],
           ),
           const SizedBox(height: 14),
-          if (results.isEmpty) cCard(cText('Hech narsa topilmadi')),
+          if (results.isEmpty)
+            Center(
+              child: MomiqEmptyState(
+                key: const ValueKey('emptySearch'),
+                art: 'empty_sitters',
+                title: ct('Hech narsa topilmadi'),
+                message: widget.favoritesOnly
+                    ? lt(
+                        'Yoqqan enagani yurakcha bilan saqlang, u shu yerda turadi.',
+                        'Save a sitter you like with the heart and find them here.',
+                        'Сохраните понравившуюся няню сердечком — она будет здесь.',
+                      )
+                    : lt(
+                        'Qidiruv so‘zini yoki filtrlarni o‘zgartirib ko‘ring.',
+                        'Try another search word or change the filters.',
+                        'Измените запрос или фильтры.',
+                      ),
+              ),
+            ),
           for (final sitter in results)
             SitterCard(store: widget.store, sitter: sitter),
         ],
@@ -267,7 +290,7 @@ class _CustomerFilterPageState extends State<CustomerFilterPage> {
   );
 }
 
-class SitterDetailPage extends StatelessWidget {
+class SitterDetailPage extends StatefulWidget {
   const SitterDetailPage({
     super.key,
     required this.store,
@@ -275,6 +298,23 @@ class SitterDetailPage extends StatelessWidget {
   });
   final CustomerStore store;
   final CJson sitter;
+  @override
+  State<SitterDetailPage> createState() => _SitterDetailPageState();
+}
+
+class _SitterDetailPageState extends State<SitterDetailPage> {
+  CustomerStore get store => widget.store;
+  // The feed holds a short card; the full gallery and reviews arrive here.
+  CJson get sitter => store.sitters.firstWhere(
+    (s) => s['id'] == widget.sitter['id'],
+    orElse: () => widget.sitter,
+  );
+  @override
+  void initState() {
+    super.initState();
+    store.loadSitter(widget.sitter['id']).catchError((_) {});
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: store,
@@ -314,6 +354,14 @@ class SitterDetailPage extends StatelessWidget {
             ),
             id: 'bookSitter',
           ),
+          cButton(
+            'Enaga bilan yozishish',
+            () =>
+                cPush(context, CustomerChatPage(store: store, sitter: sitter)),
+            secondary: true,
+            icon: Icons.chat_bubble_outline,
+            id: 'chatSitter',
+          ),
         ],
       ),
       children: [
@@ -328,7 +376,8 @@ class SitterDetailPage extends StatelessWidget {
                   children: [
                     cText(sitter['name'], size: 20, bold: true),
                     cRating(customerReviewSummary(store, sitter)),
-                    cText('${sitter['years']} yillik tajriba', size: 13),
+                    if (sitter['years'] is num)
+                      cText('${sitter['years']} yillik tajriba', size: 13),
                   ],
                 ),
               ),
@@ -341,7 +390,11 @@ class SitterDetailPage extends StatelessWidget {
             children: [
               cText('Men haqimda', bold: true, size: 19),
               const SizedBox(height: 8),
-              cText(sitter['about'] ?? 'Ma’lumot kiritilmagan'),
+              cText(
+                '${sitter['about'] ?? ''}'.trim().isEmpty
+                    ? 'Ma’lumot kiritilmagan'
+                    : sitter['about'],
+              ),
               cRow(
                 Icons.home_outlined,
                 ct(customerServices[sitter['service']]),

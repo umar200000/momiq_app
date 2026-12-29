@@ -89,6 +89,7 @@ class CustomerStore extends ChangeNotifier {
   CustomerApi? api;
   Timer? _syncTimer;
   bool _syncing = false;
+  int _ticks = 0;
   String? syncError;
   bool get remote => api != null;
   String get _cacheKey =>
@@ -112,6 +113,10 @@ class CustomerStore extends ChangeNotifier {
     try {
       final account = await api!.request('GET', '/me');
       final messages = await api!.request('GET', '/messages');
+      // Orders carry photos, so they are refreshed less often than chat.
+      final bookings = ++_ticks % 4 == 0
+          ? await api!.request('GET', '/bookings')
+          : null;
       if (_disposed || busy) return;
       if (_disposed || _sessionVersion != CustomerApi.sessionVersion) return;
       _data.addAll(Map<String, dynamic>.from(account['account']));
@@ -119,6 +124,7 @@ class CustomerStore extends ChangeNotifier {
         Map<String, dynamic>.from(account['account']),
       );
       _data['messages'] = messages['messages'];
+      if (bookings != null) _data['bookings'] = bookings['bookings'];
       if (AppLanguage.current.value != _data['language']) {
         await AppLanguage.select(_data['language'] ?? 'uz');
       }
@@ -140,6 +146,23 @@ class CustomerStore extends ChangeNotifier {
       ..clear()
       ..addAll(result);
     if (!_disposed) notifyListeners();
+  }
+
+  /// Loads the whole gallery and the reviews of one catalog entry.
+  Future<void> loadSitter(String id) async {
+    final i = _sitters.indexWhere((s) => s['id'] == id);
+    if (i < 0 || _sitters[i]['sitterId'] == null) return;
+    final result = await CustomerApi('', '').request('GET', '/sitters/$id');
+    if (_disposed) return;
+    final at = _sitters.indexWhere((s) => s['id'] == id);
+    if (at < 0) return;
+    final full = CJson.from(result['sitter'] as Map)
+      ..['distance'] = _sitters[at]['distance'];
+    _sitters = [..._sitters]..[at] = full;
+    customerSitters
+      ..clear()
+      ..addAll(_sitters);
+    notifyListeners();
   }
 
   @override
@@ -198,12 +221,14 @@ class CustomerStore extends ChangeNotifier {
     if (api != null) {
       final account = await api!.request('GET', '/me');
       final messages = await api!.request('GET', '/messages');
+      final bookings = await api!.request('GET', '/bookings');
       if (_disposed || _sessionVersion != CustomerApi.sessionVersion) return;
       _data.addAll(Map<String, dynamic>.from(account['account']));
       await CustomerApi.rememberAccount(
         Map<String, dynamic>.from(account['account']),
       );
       _data['messages'] = messages['messages'];
+      _data['bookings'] = bookings['bookings'];
       if (AppLanguage.current.value != _data['language']) {
         await AppLanguage.select(_data['language'] ?? 'uz');
       }
@@ -289,12 +314,18 @@ class CustomerStore extends ChangeNotifier {
     final capacity = sitterCapacity(sitter);
     final start = calendarDate(from ?? DateTime.now());
     final end = calendarDate(to ?? from ?? DateTime.now());
-    final orders = list('bookings').where(
-      (b) =>
-          b['sitter'] == sitter['id'] &&
-          b['sample'] != true &&
-          ['pending', 'active'].contains(b['status']),
-    );
+    // The server lists every client's open orders; offline only our own are known.
+    final busy = sitter['busy'];
+    final orders = busy is List
+        ? busy.map((b) => CJson.from(b as Map)).toList()
+        : list('bookings')
+              .where(
+                (b) =>
+                    b['sitter'] == sitter['id'] &&
+                    b['sample'] != true &&
+                    ['pending', 'active'].contains(b['status']),
+              )
+              .toList();
     var peak = 0;
     for (
       var day = start;
@@ -305,12 +336,16 @@ class CustomerStore extends ChangeNotifier {
       for (final b in orders) {
         if (!day.isBefore(calendarDate(DateTime.parse(b['from']))) &&
             !day.isAfter(calendarDate(DateTime.parse(b['to'])))) {
-          occupied += bookingPets(b).length;
+          occupied += b['pets'] is int
+              ? b['pets'] as int
+              : bookingPets(b).length;
         }
       }
       if (occupied > peak) peak = occupied;
     }
+    // Visits and personal care serve one client at a time.
     if (sitter['service'] == 1) return peak > 0 ? 0 : 3;
+    if (sitter['service'] == 2) return peak > 0 ? 0 : 1;
     return (capacity - peak).clamp(0, capacity);
   }
 
@@ -329,11 +364,40 @@ class CustomerStore extends ChangeNotifier {
     Map<String, String> petPassports = const {},
     required CJson address,
   }) async {
-    throw StateError('Buyurtma berish xizmati hali ulanmagan.');
+    final result = await _order('/bookings', {
+      'sitter': sitterId,
+      'petIds': petIds ?? [?petId],
+      'from': _day(from),
+      'to': _day(to),
+      'address': address,
+      'petPassports': petPassports,
+      'petInstructions': ?petInstructions,
+      'requestId': DateTime.now().microsecondsSinceEpoch.toString(),
+    });
+    return result['id'] as String;
   }
 
-  Future<void> cancel(String id, String reason) async {
-    throw StateError('Buyurtmalar xizmati hali ulanmagan.');
+  Future<void> cancel(String id, String reason) =>
+      _order('/bookings/$id/cancel', {'reason': reason});
+
+  Future<void> review(String id, int stars, String text) =>
+      _order('/bookings/$id/review', {'stars': stars, 'text': text});
+
+  static String _day(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Every order change answers with the customer's whole order list.
+  Future<CJson> _order(String path, CJson body) async {
+    if (api == null) {
+      throw StateError('Buyurtma berish uchun hisobingizga kiring.');
+    }
+    final result = await api!.request('POST', path, body);
+    if (_disposed) return result;
+    _data['bookings'] = result['bookings'];
+    notifyListeners();
+    // Free places in the catalog changed with this order.
+    unawaited(refreshSitters().catchError((_) {}));
+    return result;
   }
 
   Future<void> send(String sitter, String text) async {
@@ -365,6 +429,8 @@ List<CJson> bookingPets(CJson booking) =>
     (booking['pets'] as List? ?? [booking['pet']])
         .map((p) => CJson.from(p))
         .toList();
+String bookingSitterName(CJson booking) =>
+    '${booking['sitterName'] ?? customerSitter(booking['sitter'])['name']}';
 String bookingPetNames(CJson booking) =>
     bookingPets(booking).map(customerPetName).join(', ');
 CJson bookingPetCare(CJson booking, CJson pet) => CJson.from(

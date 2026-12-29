@@ -60,7 +60,23 @@ class CustomerPetsPage extends StatelessWidget {
                 ? () => Navigator.pop(context, pet)
                 : () => cPush(context, CustomerPetForm(store: store, pet: pet)),
           ),
-        if (store.list('pets').isEmpty) cText('Hozircha bo‘sh'),
+        if (store.list('pets').isEmpty)
+          Center(
+            child: MomiqEmptyState(
+              key: const ValueKey('emptyPets'),
+              art: 'empty_pets',
+              title: lt(
+                'Hali hayvon qo‘shilmagan',
+                'No pets yet',
+                'Питомцев пока нет',
+              ),
+              message: lt(
+                'Buyurtma berish uchun avval hayvoningizni qo‘shing.',
+                'Add your pet first to book a sitter.',
+                'Сначала добавьте питомца, чтобы оформить заказ.',
+              ),
+            ),
+          ),
       ],
     ),
   );
@@ -495,7 +511,23 @@ class CustomerAddressesPage extends StatelessWidget {
         icon: Icons.add,
       ),
       children: [
-        if (store.list('addresses').isEmpty) cCard(cText('Hozircha bo‘sh')),
+        if (store.list('addresses').isEmpty)
+          Center(
+            child: MomiqEmptyState(
+              key: const ValueKey('emptyAddresses'),
+              art: 'empty_address',
+              title: lt(
+                'Hali manzil yo‘q',
+                'No addresses yet',
+                'Адресов пока нет',
+              ),
+              message: lt(
+                'Enaga uyingizga kelishi uchun manzilingizni qo‘shing.',
+                'Add your address so a sitter can come to your home.',
+                'Добавьте адрес, чтобы няня могла прийти к вам домой.',
+              ),
+            ),
+          ),
         for (final a in store.list('addresses'))
           cCard(
             Column(

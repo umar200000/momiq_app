@@ -11,7 +11,10 @@ import '../../../listings/presentation/listing_style.dart';
 import '../../../listings/presentation/listings_panel.dart';
 import '../../../../core/widgets/animal_art.dart';
 import 'dart:typed_data';
+import '../../data/sitter_work_store.dart';
+import '../sitter_work_views.dart';
 import 'package:flutter/material.dart';
+import 'package:momiq_app/core/widgets/momiq_empty_state.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../core/localization/app_language.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -37,12 +40,30 @@ class _SitterHomePageState extends State<SitterHomePage> {
   late String _firstName = widget.firstName;
   late String _lastName = widget.lastName;
   Uint8List? _profileAvatar;
+  final _work = SitterWorkStore();
+  void _workChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _profileAvatar = widget.avatar;
     _loadProfile();
+    _work.addListener(_workChanged);
+    _work.load().catchError((_) {});
   }
+
+  @override
+  void dispose() {
+    _work.removeListener(_workChanged);
+    _work.dispose();
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>> _orders(String status) =>
+      _work.bookings.where((b) => b['status'] == status).toList();
+  bool get _quiet => _orders('pending').isEmpty && _orders('active').isEmpty;
 
   Future<void> _loadProfile() async {
     final prefs = await SharedPreferences.getInstance();
@@ -248,35 +269,77 @@ class _SitterHomePageState extends State<SitterHomePage> {
   List<Widget> overview() => [
     banner(
       t('Xush kelibsiz', 'Welcome', 'Добро пожаловать'),
-      t('Hozircha buyurtmalar yo‘q', 'No bookings yet', 'Заказов пока нет'),
-    ),
-    card(
-      text(
-        t(
-          'Haqiqiy buyurtmalar paydo bo‘lganda shu yerda ko‘rinadi.',
-          'Your bookings will appear here.',
-          'Здесь появятся ваши заказы.',
-        ),
+      t(
+        'Mehrli parvarish, baxtli hayvonlar',
+        'Loving care, happy pets',
+        'Забота с любовью, счастливые питомцы',
       ),
     ),
+    if (!_quiet) ...[
+      pair(
+        stat(
+          '${_orders('pending').length}',
+          t('Yangi so‘rovlar', 'New requests', 'Новые заявки'),
+          Icons.mark_email_unread_outlined,
+        ),
+        stat(
+          '${_orders('active').length}',
+          t('Parvarishda', 'In care', 'На передержке'),
+          Icons.pets_outlined,
+        ),
+      ),
+      for (final booking in [..._orders('pending'), ..._orders('active')])
+        SitterOrderCard(store: _work, booking: booking),
+    ] else
+      MomiqEmptyState(
+        key: const ValueKey('emptyHome'),
+        art: 'empty_home',
+        title: t(
+          'Bugun hammasi tinch',
+          'All quiet today',
+          'Сегодня всё спокойно',
+        ),
+        message: t(
+          'Yangi buyurtmalar va bugungi ishlaringiz shu yerda ko‘rinadi.',
+          'New bookings and today’s tasks will show up here.',
+          'Новые заказы и дела на сегодня появятся здесь.',
+        ),
+      ),
+    const SizedBox.shrink(),
   ];
   List<Widget> orders() => [
-    card(
-      text(
-        t('Hozircha buyurtmalar yo‘q', 'No bookings yet', 'Заказов пока нет'),
-      ),
-    ),
-  ];
-  List<Widget> chats() => [
-    card(
-      text(
-        t(
-          'Hozircha suhbatlar yo‘q',
-          'No conversations yet',
-          'Переписок пока нет',
+    if (_work.bookings.isNotEmpty)
+      SitterOrdersView(store: _work)
+    else
+      MomiqEmptyState(
+        key: const ValueKey('emptyOrders'),
+        art: 'empty_orders',
+        title: t(
+          'Hali buyurtmalar yo‘q',
+          'No bookings yet',
+          'Заказов пока нет',
+        ),
+        message: t(
+          'Mijozlar buyurtma berganda, ular shu yerda jamlanadi.',
+          'When clients book you, their orders will be collected here.',
+          'Когда клиенты оформят заказ, он появится здесь.',
         ),
       ),
-    ),
+  ];
+  List<Widget> chats() => [
+    if (_work.threads.isNotEmpty)
+      SitterChatsView(store: _work)
+    else
+      MomiqEmptyState(
+        key: const ValueKey('emptyChats'),
+        art: 'empty_chat',
+        title: t('Hali suhbatlar yo‘q', 'No chats yet', 'Переписок пока нет'),
+        message: t(
+          'Mijozlar bilan yozishmalaringiz shu yerda paydo bo‘ladi.',
+          'Your conversations with clients will appear here.',
+          'Здесь появятся ваши переписки с клиентами.',
+        ),
+      ),
   ];
   List<Widget> profile() => [
     ListTile(
@@ -464,29 +527,53 @@ class _SitterHomePageState extends State<SitterHomePage> {
 
                 Expanded(
                   child: roundedViewport(
-                    SingleChildScrollView(
-                      key: ValueKey('homeTab-$_tab'),
-                      padding: EdgeInsets.fromLTRB(
-                        8,
-                        8,
-                        8,
-                        112 + MediaQuery.viewPaddingOf(context).bottom,
-                      ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: switch (_tab) {
-                              0 => overview(),
-                              1 => orders(),
-                              2 => [const ListingsPanel()],
-                              3 => chats(),
-                              _ => profile(),
-                            },
+                    LayoutBuilder(
+                      builder: (context, viewport) {
+                        final bottom =
+                            112 + MediaQuery.viewPaddingOf(context).bottom;
+                        // Empty tabs fill the visible area so their message
+                        // sits in the middle instead of under the header.
+                        final empty =
+                            (_tab == 0 && _quiet) ||
+                            (_tab == 1 && _work.bookings.isEmpty) ||
+                            (_tab == 3 && _work.threads.isEmpty);
+                        return SingleChildScrollView(
+                          key: ValueKey('homeTab-$_tab'),
+                          padding: EdgeInsets.fromLTRB(8, 8, 8, bottom),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: 560,
+                                minHeight: empty
+                                    ? (viewport.maxHeight - 8 - bottom).clamp(
+                                        0,
+                                        double.infinity,
+                                      )
+                                    : 0,
+                              ),
+                              child: Column(
+                                crossAxisAlignment:
+                                    empty || (_tab != 2 && _tab != 4)
+                                    ? CrossAxisAlignment.stretch
+                                    : CrossAxisAlignment.start,
+                                mainAxisAlignment: !empty
+                                    ? MainAxisAlignment.start
+                                    : _tab == 0
+                                    ? MainAxisAlignment.spaceBetween
+                                    : MainAxisAlignment.center,
+                                children: switch (_tab) {
+                                  0 => overview(),
+                                  1 => orders(),
+                                  2 => [const ListingsPanel()],
+                                  3 => chats(),
+                                  _ => profile(),
+                                },
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ),

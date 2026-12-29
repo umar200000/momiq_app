@@ -1,0 +1,166 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:momiq_app/features/customer/data/customer_api.dart';
+import 'package:momiq_app/features/customer/data/customer_feed_repository.dart';
+import 'package:momiq_app/features/customer/data/customer_store.dart';
+import 'package:momiq_app/features/home/data/sitter_work_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Runs against a real backend:
+/// flutter test --dart-define=MOMIQ_INTEGRATION=true
+///   --dart-define=MOMIQ_API_URL=http://127.0.0.1:8080/api test/marketplace_integration_test.dart
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'customer books a published sitter; both sides chat, finish and review',
+    () async {
+      HttpOverrides.global = null;
+      String image(String name) =>
+          base64Encode(File('assets/images/$name').readAsBytesSync());
+      final run = (DateTime.now().millisecondsSinceEpoch % 100000)
+          .toString()
+          .padLeft(5, '0');
+
+      SharedPreferences.setMockInitialValues({});
+      await CustomerApi.login('9989011$run', '111111', customer: false);
+      final sitterApi = CustomerApi.active!;
+      final sitterAccount = Map<String, dynamic>.from(
+        (await sitterApi.request('GET', '/me'))['account'],
+      );
+      sitterAccount['profile'] = {
+        'first': 'Sinov',
+        'last': 'Enaga',
+        'photo': null,
+      };
+      sitterAccount['sitterProfile'] = {
+        'years': 2,
+        'about': 'TEST',
+        'housing': 'house',
+        'homePhotos': [
+          image('momiq_wordmark.png'),
+          image('auth_animals.png'),
+          image('daily_pet_care.png'),
+        ],
+      };
+      await sitterApi.request('PUT', '/me', sitterAccount);
+      await sitterApi.request('PUT', '/me/listings', {
+        'housing': 'house',
+        'listings': [
+          {
+            'type': 'boarding',
+            'pets': ['cat'],
+            'price': 90000,
+            'capacity': 2,
+            'location': {
+              'lat': 41.3112,
+              'lon': 69.2797,
+              'address': 'TEST street',
+            },
+            'active': true,
+          },
+        ],
+      });
+      final listing = '${sitterApi.userId}.boarding';
+
+      CustomerApi.active = null;
+      SharedPreferences.setMockInitialValues({});
+      await CustomerApi.login('9989012$run', '111111');
+      final store = CustomerStore()..api = CustomerApi.active;
+      addTearDown(store.dispose);
+      await store.load();
+      expect(store.list('bookings'), isEmpty);
+      await store.update(
+        (d) =>
+            d['profile'] = {'first': 'Sinov', 'last': 'Mijoz', 'photo': null},
+      );
+      await store.saveItem('pets', {
+        'id': 'cat1',
+        'name': 'Momi',
+        'type': 'Mushuk',
+        'photo': image('momiq_wordmark.png'),
+      });
+
+      await store.refreshSitters(
+        location: const CustomerCoordinates(41.30, 69.27),
+      );
+      var entry = store.sitters.firstWhere((s) => s['id'] == listing);
+      expect(entry['name'], 'Sinov Enaga');
+      expect(entry['distance'], inInclusiveRange(0.5, 3));
+      expect(store.availablePlaces(entry), 2);
+
+      // The server keeps the Tashkent calendar.
+      final today = DateTime.now().toUtc().add(const Duration(hours: 5));
+      final id = await store.book(
+        sitterId: listing,
+        petIds: ['cat1'],
+        petPassports: {'cat1': image('momiq_wordmark.png')},
+        from: today,
+        to: today.add(const Duration(days: 1)),
+        address: {},
+      );
+      expect(store.list('bookings').single['status'], 'pending');
+      expect(bookingSitterName(store.list('bookings').single), 'Sinov Enaga');
+      await store.refreshSitters();
+      entry = store.sitters.firstWhere((s) => s['id'] == listing);
+      expect(store.availablePlaces(entry, from: today), 1);
+      await store.send(listing, 'Salom');
+
+      final work = SitterWorkStore()..api = sitterApi;
+      addTearDown(work.dispose);
+      await work.refresh(orders: true);
+      expect(work.error, isNull);
+      expect(work.bookings.single['id'], id);
+      expect(work.bookings.single['customer']['first'], 'Sinov');
+      expect(work.threads.single['text'], 'Salom');
+      final customerId = work.bookings.single['customerId'] as String;
+      expect(work.customerName(customerId), 'Sinov Mijoz');
+      await work.act(id, 'accept');
+      expect(work.bookings.single['status'], 'active');
+      await work.send(customerId, listing, text: 'Xush kelibsiz');
+      expect(work.thread(customerId, listing).last['mine'], isTrue);
+      await work.act(id, 'complete');
+      expect(work.bookings.single['status'], 'completed');
+
+      await store.review(id, 5, 'TEST zo‘r');
+      expect(store.list('bookings').single['review']['stars'], 5);
+      await store.refreshRemote();
+      final chat = store.list('messages');
+      expect(chat.map((m) => m['text']), ['Salom', 'Xush kelibsiz']);
+      expect(chat.last['mine'], isFalse);
+      await store.refreshSitters();
+      await store.loadSitter(listing);
+      entry = store.sitters.firstWhere((s) => s['id'] == listing);
+      expect(entry['rating'], 5.0);
+      expect((entry['homePhotos'] as List).length, 3);
+      expect(entry['reviewList'].single['text'], 'TEST zo‘r');
+      expect(
+        (await sitterApi.request(
+          'GET',
+          '/sitter/reviews',
+        ))['reviews'].single['stars'],
+        5,
+      );
+
+      final second = await store.book(
+        sitterId: listing,
+        petIds: ['cat1'],
+        from: today.add(const Duration(days: 5)),
+        to: today.add(const Duration(days: 6)),
+        address: {},
+      );
+      await store.cancel(second, 'TEST reja o‘zgardi');
+      expect(
+        store.list('bookings').firstWhere((b) => b['id'] == second)['status'],
+        'cancelled',
+      );
+      await work.refresh(orders: true);
+      expect(
+        work.bookings.firstWhere((b) => b['id'] == second)['cancelReason'],
+        'TEST reja o‘zgardi',
+      );
+    },
+    skip: !const bool.fromEnvironment('MOMIQ_INTEGRATION'),
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+}

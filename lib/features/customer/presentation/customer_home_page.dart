@@ -418,6 +418,17 @@ class _CustomerHomePageState extends State<CustomerHomePage>
         ),
       ],
     ),
+    if (_store.sitters.isEmpty)
+      MomiqEmptyState(
+        key: const ValueKey('emptySitters'),
+        art: 'empty_sitters',
+        title: lt('Hozircha enagalar yo‘q', 'No sitters yet', 'Пока нет нянь'),
+        message: lt(
+          'Enagalar e’lon berishi bilan ular shu yerda paydo bo‘ladi.',
+          'Sitters will appear here as soon as they publish a listing.',
+          'Няни появятся здесь, как только опубликуют объявление.',
+        ),
+      ),
     for (final sitter in _store.sitters)
       SitterCard(store: _store, sitter: sitter),
   ];

@@ -2,6 +2,22 @@ import 'package:flutter/material.dart';
 import 'customer_widgets.dart';
 
 List<CJson> customerSitterReviews(CustomerStore store, CJson sitter) {
+  // The sitter's page carries every client's reviews once it is loaded.
+  final received = sitter['reviewList'];
+  if (received is List) {
+    return [
+      for (final r in received.whereType<Map>())
+        {
+          'name': '${r['author'] ?? ''}'.trim().isEmpty
+              ? lt('Mijoz', 'Customer', 'Клиент')
+              : '${r['author']}'.trim(),
+          'stars': r['stars'],
+          'text': '${r['text'] ?? ''}',
+          'date': r['date'] ?? DateTime.now().toIso8601String(),
+          'own': false,
+        },
+    ];
+  }
   final own = store
       .list('bookings')
       .where(
@@ -29,6 +45,12 @@ List<CJson> customerSitterReviews(CustomerStore store, CJson sitter) {
 }
 
 String customerReviewSummary(CustomerStore store, CJson sitter) {
+  if (sitter['sitterId'] != null) {
+    final count = sitter['reviews'], rating = sitter['rating'];
+    return count is int && count > 0 && rating is num
+        ? '${rating.toStringAsFixed(1)} ($count)'
+        : 'Hali sharh yo‘q';
+  }
   final reviews = customerSitterReviews(store, sitter);
   if (reviews.isEmpty) return 'Hali sharh yo‘q';
   final average =

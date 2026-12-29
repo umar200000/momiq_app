@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'customer_widgets.dart';
 
+String _tryOtherDates() => lt(
+  'Bu sanalarda joy yo‘q. Boshqa sanalarni tanlab ko‘ring.',
+  'No places on these dates. Try other dates.',
+  'На эти даты мест нет. Выберите другие даты.',
+);
+
 class CustomerAvailability extends StatelessWidget {
   const CustomerAvailability({
     super.key,
@@ -39,14 +45,7 @@ class CustomerAvailability extends StatelessWidget {
               ),
               if (free == 0) ...[
                 const SizedBox(height: 6),
-                cText(
-                  'Bo‘sh sana hali aniqlanmagan',
-                  size: 13,
-                ),
-                cText(
-                  'Buyurtma berish xizmati hali ulanmagan.',
-                  size: 12,
-                ),
+                cText(_tryOtherDates(), size: 13),
               ],
             ],
           ),
@@ -73,14 +72,7 @@ class CustomerAvailability extends StatelessWidget {
             ),
             if (free == 0) ...[
               const SizedBox(height: 6),
-              cText(
-                'Bo‘sh sana hali aniqlanmagan',
-                size: 13,
-              ),
-              cText(
-                'Buyurtma berish xizmati hali ulanmagan.',
-                size: 12,
-              ),
+              cText(_tryOtherDates(), size: 13),
             ],
             const SizedBox(height: 8),
             Row(

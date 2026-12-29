@@ -1,4 +1,5 @@
 import 'customer_store.dart' show CJson;
+import 'dart:math';
 import 'customer_api.dart';
 
 class CustomerCoordinates {
@@ -15,6 +16,33 @@ class ApiCustomerFeedRepository implements CustomerFeedRepository {
   @override
   Future<List<CJson>> fetchSitters({CustomerCoordinates? location}) async {
     final result = await CustomerApi('', '').request('GET', '/sitters');
-    return (result['sitters'] as List).map((s) => CJson.from(s)).toList();
+    final sitters = (result['sitters'] as List)
+        .map((s) => CJson.from(s))
+        // Cards need a service and pet types; skip records that have neither.
+        .where((s) => s['service'] is int && s['pets'] is List)
+        .toList();
+    if (location == null) return sitters;
+    for (final s in sitters) {
+      final place = s['location'];
+      if (s['distance'] is! num &&
+          place is Map &&
+          place['lat'] is num &&
+          place['lon'] is num) {
+        s['distance'] = _km(location, place['lat'], place['lon']);
+      }
+    }
+    double rank(CJson s) =>
+        s['distance'] is num ? (s['distance'] as num).toDouble() : 1e9;
+    return sitters..sort((a, b) => rank(a).compareTo(rank(b)));
+  }
+
+  static double _km(CustomerCoordinates from, num lat, num lon) {
+    double rad(num v) => v * pi / 180;
+    final a =
+        pow(sin(rad(lat - from.latitude) / 2), 2) +
+        cos(rad(from.latitude)) *
+            cos(rad(lat)) *
+            pow(sin(rad(lon - from.longitude) / 2), 2);
+    return 12742 * asin(min(1, sqrt(a)));
   }
 }

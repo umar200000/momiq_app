@@ -57,7 +57,43 @@ class _CustomerOrdersState extends State<CustomerOrders> {
             ],
           ),
           const SizedBox(height: 18),
-          if (selected.isEmpty) cCard(cText('Hozircha bo‘sh')),
+          if (selected.isEmpty)
+            Center(
+              child: MomiqEmptyState(
+                key: ValueKey('emptyCustomerOrders-$_tab'),
+                art: 'empty_orders',
+                title: [
+                  lt(
+                    'Faol buyurtma yo‘q',
+                    'No active bookings',
+                    'Нет активных заказов',
+                  ),
+                  lt(
+                    'Kutilayotgan so‘rov yo‘q',
+                    'No pending requests',
+                    'Нет ожидающих заявок',
+                  ),
+                  lt('Tarix hozircha bo‘sh', 'No history yet', 'История пуста'),
+                ][_tab],
+                message: [
+                  lt(
+                    'Enaga so‘rovingizni qabul qilgach, buyurtma shu yerda ko‘rinadi.',
+                    'A booking appears here once the sitter accepts your request.',
+                    'Заказ появится здесь, когда няня примет вашу заявку.',
+                  ),
+                  lt(
+                    'Enaga tanlang va birinchi so‘rovingizni yuboring.',
+                    'Choose a sitter and send your first request.',
+                    'Выберите няню и отправьте первую заявку.',
+                  ),
+                  lt(
+                    'Tugagan va bekor qilingan buyurtmalar shu yerda saqlanadi.',
+                    'Completed and cancelled bookings are kept here.',
+                    'Здесь хранятся завершённые и отменённые заказы.',
+                  ),
+                ][_tab],
+              ),
+            ),
           for (final b in selected)
             cCard(
               Column(
@@ -86,10 +122,7 @@ class _CustomerOrdersState extends State<CustomerOrders> {
                       const Icon(Icons.chevron_right),
                     ],
                   ),
-                  cRow(
-                    Icons.person_outline,
-                    customerSitter(b['sitter'])['name'],
-                  ),
+                  cRow(Icons.person_outline, bookingSitterName(b)),
                   cRow(
                     Icons.calendar_today_outlined,
                     '${shortDate(b['from'])} — ${shortDate(b['to'])}',
@@ -165,7 +198,7 @@ class CustomerBookingDetail extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           cText(bookingPetNames(b), size: 22, bold: true),
-                          cText(sitter['name'], size: 13),
+                          cText(bookingSitterName(b), size: 13),
                         ],
                       ),
                     ),
@@ -176,7 +209,11 @@ class CustomerBookingDetail extends StatelessWidget {
                   Icons.calendar_month_outlined,
                   '${shortDate(b['from'])} — ${shortDate(b['to'])}',
                 ),
-                cRow(Icons.location_on_outlined, b['address']['address']),
+                if (b['address'] is Map)
+                  cRow(
+                    Icons.location_on_outlined,
+                    '${b['address']['address'] ?? ''}',
+                  ),
               ],
             ),
           ),
@@ -306,17 +343,11 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      await widget.store.update((d) {
-        final b = (d['bookings'] as List).firstWhere(
-          (v) => v['id'] == widget.booking['id'],
-        );
-        if (b['status'] != 'completed') throw StateError('Not completed');
-        b['review'] = {
-          'stars': _stars,
-          'text': _text.text.trim(),
-          'date': DateTime.now().toIso8601String(),
-        };
-      });
+      await widget.store.review(
+        widget.booking['id'],
+        _stars,
+        _text.text.trim(),
+      );
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) cNotice(context, 'Fikr saqlanmadi.');
@@ -340,12 +371,7 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
       loading: _saving,
     ),
     children: [
-      cCard(
-        cRow(
-          Icons.person_outline,
-          customerSitter(widget.booking['sitter'])['name'],
-        ),
-      ),
+      cCard(cRow(Icons.person_outline, bookingSitterName(widget.booking))),
       cText('Parvarish qanday o‘tdi?', size: 23, bold: true),
       const SizedBox(height: 20),
       Row(
@@ -570,6 +596,20 @@ class _CustomerChatListState extends State<CustomerChatList> {
             ),
           )
           .toList();
+      if (ids.isEmpty) {
+        return Center(
+          child: MomiqEmptyState(
+            key: const ValueKey('emptyCustomerChats'),
+            art: 'empty_chat',
+            title: ct('Hali suhbat yo‘q'),
+            message: lt(
+              'Enaga profilini ochib, unga birinchi xabaringizni yozing.',
+              'Open a sitter’s profile and send your first message.',
+              'Откройте профиль няни и напишите первое сообщение.',
+            ),
+          ),
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -602,16 +642,8 @@ class _CustomerChatListState extends State<CustomerChatList> {
                     color: listingGold,
                   ),
                   const SizedBox(height: 12),
-                  cText(
-                    _query.isEmpty ? 'Hali suhbat yo‘q' : 'Suhbat topilmadi',
-                    bold: true,
-                  ),
-                  cText(
-                    _query.isEmpty
-                        ? 'Enaga profilidan suhbatni boshlashingiz mumkin.'
-                        : 'Enaganing ismi bilan qidirib ko‘ring.',
-                    size: 13,
-                  ),
+                  cText('Suhbat topilmadi', bold: true),
+                  cText('Enaganing ismi bilan qidirib ko‘ring.', size: 13),
                 ],
               ),
             ),

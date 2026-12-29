@@ -1,6 +1,7 @@
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import '../../customer/data/customer_api.dart';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
+import 'package:momiq_app/core/widgets/momiq_empty_state.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -42,6 +43,9 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
   final _homeKey = GlobalKey();
   // Home photos live on the server; without a session there is no gallery.
   bool _remote = false, _homeError = false, _choosing = false;
+  // Signed in: reviews, notification settings and support go through the server.
+  bool _online = false;
+  List<Map<String, dynamic>> _reviews = const [];
   bool _loading = true,
       _saving = false,
       _picking = false,
@@ -90,6 +94,24 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
             for (final photo in sitter['homePhotos'] as List? ?? [])
               base64Decode(photo as String),
           ]);
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
+
+      _online = api != null;
+      if (api != null && widget.section == 2) {
+        final response = await api.request('GET', '/sitter/reviews');
+        _reviews = [
+          for (final r in response['reviews'] as List? ?? [])
+            Map<String, dynamic>.from(r as Map),
+        ];
+      }
+      if (api != null && widget.section == 3) {
+        final response = await api.request('GET', '/me');
+        final n = response['account']['notifications'] as Map? ?? {};
+        _orders = n['orders'] != false;
+        _chat = n['chat'] != false;
+        _care = n['video'] != false;
         if (mounted) setState(() => _loading = false);
         return;
       }
@@ -154,6 +176,10 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
           'Время окончания должно быть позже начала.',
         ),
       );
+      return;
+    }
+    if (widget.section == 4 && _online) {
+      await _sendSupport();
       return;
     }
     if (widget.section == 4) {
@@ -224,6 +250,20 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
           await p.setInt('mock.profile.end', _end.hour * 60 + _end.minute),
         );
       } else if (widget.section == 3) {
+        final api = await CustomerApi.restore();
+        if (api != null) {
+          final response = await api.request('GET', '/me');
+          final account = Map<String, dynamic>.from(response['account']);
+          account['notifications'] = {
+            'orders': _orders,
+            'chat': _chat,
+            'video': _care,
+          };
+          final saved = await api.request('PUT', '/me', account);
+          await CustomerApi.rememberAccount(
+            Map<String, dynamic>.from(saved['account']),
+          );
+        }
         results.add(await p.setBool('mock.notify.orders', _orders));
         results.add(await p.setBool('mock.notify.chat', _chat));
         results.add(await p.setBool('mock.notify.care', _care));
@@ -238,6 +278,55 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
             'Saqlanmadi. Qayta urinib ko‘ring.',
             'Could not save. Retry.',
             'Не удалось сохранить. Повторите.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _sendSupport() async {
+    final message = _message.text.trim();
+    if (message.isEmpty) {
+      _notice(
+        tr(
+          'Murojaatingizni yozing.',
+          'Write your request.',
+          'Напишите обращение.',
+        ),
+      );
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final api = (await CustomerApi.restore())!;
+      final response = await api.request('GET', '/me');
+      final account = Map<String, dynamic>.from(response['account']);
+      account['support'] = [
+        ...account['support'] as List? ?? [],
+        {
+          'id': DateTime.now().microsecondsSinceEpoch.toString(),
+          'text': message,
+        },
+      ];
+      await api.request('PUT', '/me', account);
+      if (!mounted) return;
+      _message.clear();
+      _notice(
+        tr(
+          'Murojaatingiz adminga yuborildi.',
+          'Your request was sent to the admin.',
+          'Обращение отправлено администратору.',
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        _notice(
+          tr(
+            'Yuborilmadi. Qayta urinib ko‘ring.',
+            'Not sent. Please retry.',
+            'Не отправлено. Повторите.',
           ),
         );
       }
@@ -584,14 +673,60 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
                           ),
                         ),
                     ],
-                    if (widget.section == 2)
-                      Text(
-                        tr(
-                          'Hali sharh yo‘q',
-                          'No reviews yet',
-                          'Отзывов пока нет',
+                    if (widget.section == 2 && _reviews.isEmpty)
+                      Center(
+                        child: MomiqEmptyState(
+                          key: const ValueKey('emptyReviews'),
+                          art: 'empty_reviews',
+                          title: tr(
+                            'Hali sharh yo‘q',
+                            'No reviews yet',
+                            'Отзывов пока нет',
+                          ),
+                          message: tr(
+                            'Buyurtma tugagach, mijozlar qoldirgan baho va fikrlar shu yerda ko‘rinadi.',
+                            'Ratings and reviews from clients appear here after a booking is completed.',
+                            'Оценки и отзывы клиентов появятся здесь после завершения заказа.',
+                          ),
                         ),
                       ),
+                    if (widget.section == 2)
+                      for (final review in _reviews)
+                        tile(
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${review['author'] ?? ''}'.trim().isEmpty
+                                      ? tr('Mijoz', 'Client', 'Клиент')
+                                      : '${review['author']}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    for (var i = 1; i <= 5; i++)
+                                      Icon(
+                                        i <= (review['stars'] as int? ?? 0)
+                                            ? Icons.star_rounded
+                                            : Icons.star_outline_rounded,
+                                        size: 20,
+                                        color: listingGold,
+                                      ),
+                                  ],
+                                ),
+                                if ('${review['text'] ?? ''}'.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text('${review['text']}'),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
                     if (widget.section == 3) ...[
                       tile(
                         SwitchListTile(

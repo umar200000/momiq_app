@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/momiq_empty_state.dart';
 
 import '../../onboarding/presentation/widgets/onboarding_shell.dart';
 import '../data/listing_store.dart';
@@ -156,27 +157,45 @@ class _ListingsPanelState extends State<ListingsPanel> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (_store.busy) const LinearProgressIndicator(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(2, 2, 2, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  lt('E’lon berish', 'Post a service', 'Объявление'),
-                  style: profileText(23, bold: true),
+          if (ServiceType.values.every((type) => _store[type] == null))
+            Center(
+              child: MomiqEmptyState(
+                key: const ValueKey('emptyListings'),
+                art: 'empty_listings',
+                title: lt(
+                  'Hali e’lon yo‘q',
+                  'No listings yet',
+                  'Объявлений пока нет',
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  lt(
-                    'Saqlangan e’lonlar hisobingizga bog‘lanadi va administratorga ko‘rinadi.',
-                    'Saved listings are linked to your account and visible to the administrator.',
-                    'Сохранённые объявления привязаны к вашему аккаунту и видны администратору.',
+                message: lt(
+                  'Quyidagi xizmatlardan birini tanlab, birinchi e’loningizni yarating.',
+                  'Pick one of the services below to create your first listing.',
+                  'Выберите услугу ниже и создайте первое объявление.',
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(2, 2, 2, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    lt('E’lon berish', 'Post a service', 'Объявление'),
+                    style: profileText(23, bold: true),
                   ),
-                  style: profileText(13),
-                ),
-              ],
+                  const SizedBox(height: 3),
+                  Text(
+                    lt(
+                      'Saqlangan e’lonlar hisobingizga bog‘lanadi va administratorga ko‘rinadi.',
+                      'Saved listings are linked to your account and visible to the administrator.',
+                      'Сохранённые объявления привязаны к вашему аккаунту и видны администратору.',
+                    ),
+                    style: profileText(13),
+                  ),
+                ],
+              ),
             ),
-          ),
           for (final type in ServiceType.values)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
