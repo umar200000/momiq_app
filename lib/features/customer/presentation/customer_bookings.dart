@@ -323,13 +323,49 @@ class CustomerBookingDetail extends StatelessWidget {
               ],
             ),
           ),
-          if (b['status'] == 'completed')
+          // A review is given once; after that it is shown, not edited.
+          if (b['status'] == 'completed' && b['review'] is Map)
+            cCard(
+              Column(
+                key: const ValueKey('myReview'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  cText(
+                    lt('Sizning bahoyingiz', 'Your rating', 'Ваша оценка'),
+                    bold: true,
+                  ),
+                  const SizedBox(height: 4),
+                  Semantics(
+                    label: '${b['review']['stars']} / 5',
+                    child: Row(
+                      children: [
+                        for (var i = 1; i <= 5; i++)
+                          Icon(
+                            i <= ((b['review']['stars'] as num?) ?? 0)
+                                ? Icons.star_rounded
+                                : Icons.star_outline_rounded,
+                            size: 22,
+                            color: listingGold,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if ('${b['review']['text'] ?? ''}'.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '${b['review']['text']}',
+                      style: const TextStyle(fontSize: 14, height: 1.35),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (b['status'] == 'completed' && b['review'] == null)
             cButton(
-              b['review'] == null
-                  ? 'Baho va fikr'
-                  : lt('Fikrni tahrirlash', 'Edit review', 'Изменить отзыв'),
+              'Baho va fikr',
               () =>
                   cPush(context, CustomerReviewPage(store: store, booking: b)),
+              id: 'reviewFromDetail',
             ),
           if (['pending', 'accepted', 'active'].contains(b['status']))
             orderSupportButton(
@@ -346,14 +382,40 @@ class CustomerBookingDetail extends StatelessWidget {
   );
 }
 
+/// Offers the review of a finished order over whatever screen is open. The
+/// customer may close it and rate later from the order itself.
+Future<void> showReviewSheet(
+  BuildContext context,
+  CustomerStore store,
+  CJson booking,
+) => showModalBottomSheet<void>(
+  context: context,
+  useRootNavigator: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  backgroundColor: Colors.transparent,
+  builder: (context) => FractionallySizedBox(
+    heightFactor: .92,
+    child: ClipRRect(
+      key: const ValueKey('reviewSheet'),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: CustomerReviewPage(store: store, booking: booking, sheet: true),
+    ),
+  ),
+);
+
 class CustomerReviewPage extends StatefulWidget {
   const CustomerReviewPage({
     super.key,
     required this.store,
     required this.booking,
+    this.sheet = false,
   });
   final CustomerStore store;
   final CJson booking;
+
+  /// Shown over another screen: the back arrow closes it.
+  final bool sheet;
   @override
   State<CustomerReviewPage> createState() => _CustomerReviewPageState();
 }
@@ -496,13 +558,25 @@ List<String> reviewSuggestions(int stars) => switch (stars) {
 };
 
 class _CustomerReviewPageState extends State<CustomerReviewPage> {
-  late int _stars = widget.booking['review']?['stars'] ?? 5;
+  // Nothing is chosen for the customer: the stars start empty.
+  int _stars = 0;
   late final _text = TextEditingController(
     text: widget.booking['review']?['text'] ?? '',
   );
   bool _saving = false;
   Future<void> _save() async {
     if (_saving) return;
+    if (_stars == 0) {
+      cNotice(
+        context,
+        lt(
+          'Avval yulduzchalar bilan baho qo‘ying.',
+          'Choose a star rating first.',
+          'Сначала поставьте оценку звёздами.',
+        ),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       await widget.store.review(
@@ -551,7 +625,7 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
   /// Phrases picked for another rating no longer fit, so they leave the text.
   void _rate(int stars) {
     if (stars == _stars) return;
-    final old = reviewSuggestions(_stars);
+    final old = _stars == 0 ? const <String>[] : reviewSuggestions(_stars);
     final kept = _sentences.where((part) => !old.contains(part)).toList();
     setState(() {
       _stars = stars;
@@ -568,6 +642,7 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
   @override
   Widget build(BuildContext context) => CustomerPage(
     title: 'Baho va fikr',
+    onBack: widget.sheet ? () => Navigator.pop(context) : null,
     bottom: cButton(
       'Fikrni yuborish',
       _saving ? null : _save,
@@ -604,40 +679,43 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
         ],
       ),
       const SizedBox(height: 18),
-      cText(
-        _stars >= 4
-            ? lt(
-                'Sizga nima yoqdi?',
-                'What did you like?',
-                'Что вам понравилось?',
-              )
-            : lt(
-                'Enaga nimani yaxshilashi kerak?',
-                'What should the sitter improve?',
-                'Что няне стоит улучшить?',
+      // The ready phrases follow the rating, so they wait for it.
+      if (_stars > 0) ...[
+        cText(
+          _stars >= 4
+              ? lt(
+                  'Sizga nima yoqdi?',
+                  'What did you like?',
+                  'Что вам понравилось?',
+                )
+              : lt(
+                  'Enaga nimani yaxshilashi kerak?',
+                  'What should the sitter improve?',
+                  'Что няне стоит улучшить?',
+                ),
+          bold: true,
+          size: 15,
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, phrase) in reviewSuggestions(_stars).indexed)
+              FilterChip(
+                key: ValueKey('reviewPhrase-$i'),
+                label: Text(phrase, style: const TextStyle(fontSize: 12)),
+                selected: _sentences.contains(phrase),
+                onSelected: (_) => _toggle(phrase),
+                showCheckmark: false,
+                backgroundColor: listingSurface,
+                selectedColor: const Color(0xFFF1D28E),
+                side: const BorderSide(color: listingBorder),
               ),
-        bold: true,
-        size: 15,
-      ),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final (i, phrase) in reviewSuggestions(_stars).indexed)
-            FilterChip(
-              key: ValueKey('reviewPhrase-$i'),
-              label: Text(phrase, style: const TextStyle(fontSize: 12)),
-              selected: _sentences.contains(phrase),
-              onSelected: (_) => _toggle(phrase),
-              showCheckmark: false,
-              backgroundColor: listingSurface,
-              selectedColor: const Color(0xFFF1D28E),
-              side: const BorderSide(color: listingBorder),
-            ),
-        ],
-      ),
-      const SizedBox(height: 18),
+          ],
+        ),
+        const SizedBox(height: 18),
+      ],
       cField(
         _text,
         lt(

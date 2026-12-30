@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import '../data/customer_api.dart';
 import 'package:momiq_app/core/widgets/momiq_scaffold.dart';
@@ -72,6 +73,12 @@ class _CustomerHomePageState extends State<CustomerHomePage>
       }
     }
     if (mounted) setState(() => _loading = false);
+    if (mounted) {
+      _store
+        ..removeListener(_offerReview)
+        ..addListener(_offerReview);
+      _offerReview();
+    }
   }
 
   bool _reloading = false;
@@ -286,8 +293,42 @@ class _CustomerHomePageState extends State<CustomerHomePage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _store.removeListener(_offerReview);
     if (widget.store == null) _store.dispose();
     super.dispose();
+  }
+
+  // Orders whose review was already offered on this device.
+  static const _offeredKey = 'momiq.review.offered';
+  Set<String>? _offered;
+  bool _offering = false;
+
+  /// When an order has finished, asks for its review once, over whatever
+  /// screen is open. Closed without rating, it stays in the order itself.
+  Future<void> _offerReview() async {
+    if (_offering || _loading || !mounted) return;
+    bool waits(CJson b) => b['status'] == 'completed' && b['review'] == null;
+    if (!_store.list('bookings').any(waits)) return;
+    _offering = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final offered = _offered ??= {...?prefs.getStringList(_offeredKey)};
+      if (!mounted) return;
+      final due = _store
+          .list('bookings')
+          .where((b) => waits(b) && !offered.contains(b['id']))
+          .toList();
+      if (due.isEmpty) return;
+      final booking = due.first;
+      offered.add('${booking['id']}');
+      await prefs.setStringList(_offeredKey, offered.toList());
+      if (!mounted) return;
+      await showReviewSheet(context, _store, booking);
+    } finally {
+      _offering = false;
+    }
+    // Another order may have finished meanwhile.
+    if (mounted) _offerReview();
   }
 
   void _search({int? service}) =>

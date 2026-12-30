@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:momiq_app/core/localization/app_language.dart';
 import 'package:momiq_app/features/customer/data/customer_store.dart';
 import 'package:momiq_app/features/customer/presentation/customer_bookings.dart';
+import 'package:momiq_app/features/customer/presentation/customer_home_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'feed_fixture.dart';
@@ -141,6 +142,80 @@ void main() {
     },
   );
 
+  // The home page animates without end; still it must come to rest here.
+  Future<void> openHome(WidgetTester t, CustomerStore s) async {
+    t.view.physicalSize = const Size(400, 2400);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: CustomerHomePage(store: s),
+      ),
+    );
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    // The page's timers end with it.
+    addTearDown(() async {
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 30));
+    });
+  }
+
+  testWidgets('a finished order asks for its review once', (t) async {
+    final s = await store([_order('B1', 'completed'), _order('B0', 'active')]);
+    await openHome(t, s);
+    // The review comes up by itself, with no stars chosen.
+    expect(find.byKey(const ValueKey('reviewSheet')), findsOneWidget);
+    expect(find.text('Parvarish qanday o‘tdi?'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('reviewSheet')),
+        matching: find.byIcon(Icons.star_rounded),
+      ),
+      findsNothing,
+    );
+    // Closed without a rating, it does not come back on the next update...
+    await t.tap(find.byKey(const ValueKey('pageBack')));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('reviewSheet')), findsNothing);
+    await s.update((d) => d['language'] = 'uz');
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('reviewSheet')), findsNothing);
+    // ...nor when the app is opened again; the order itself still offers it.
+    await openHome(t, s);
+    expect(find.byKey(const ValueKey('reviewSheet')), findsNothing);
+    await open(t, CustomerBookingDetail(store: s, id: 'B1'));
+    expect(find.byKey(const ValueKey('reviewFromDetail')), findsOneWidget);
+    expect(find.byKey(const ValueKey('myReview')), findsNothing);
+  });
+
+  testWidgets('a given review is shown and cannot be changed', (t) async {
+    final s = await store([
+      {
+        ..._order('B1', 'completed'),
+        'review': {'stars': 4, 'text': 'Juda yaxshi qaradi', 'date': 'x'},
+      },
+    ]);
+    await open(t, CustomerBookingDetail(store: s, id: 'B1'));
+    expect(find.byKey(const ValueKey('myReview')), findsOneWidget);
+    expect(find.text('Sizning bahoyingiz'), findsOneWidget);
+    expect(find.text('Juda yaxshi qaradi'), findsOneWidget);
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(4));
+    expect(find.byKey(const ValueKey('reviewFromDetail')), findsNothing);
+    expect(find.text('Fikrni tahrirlash'), findsNothing);
+    // A reviewed order is not asked about again.
+    await openHome(t, s);
+    expect(find.byKey(const ValueKey('reviewSheet')), findsNothing);
+  });
+
   testWidgets('ready phrases follow the stars and write the review', (t) async {
     final s = await store([_order('B1', 'completed')]);
     await open(
@@ -151,6 +226,16 @@ void main() {
         .widget<TextFormField>(find.byKey(const ValueKey('reviewText')))
         .controller!
         .text;
+    // Nothing is chosen for the customer: no stars, so no phrases yet, and
+    // the review cannot be sent.
+    expect(find.byIcon(Icons.star_rounded), findsNothing);
+    expect(find.byType(FilterChip), findsNothing);
+    await t.tap(find.byKey(const ValueKey('sendReview')));
+    await t.pump();
+    expect(find.text('Avval yulduzchalar bilan baho qo‘ying.'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('reviewStar-5')));
+    await t.pump();
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(5));
     expect(find.text('Sizga nima yoqdi?'), findsOneWidget);
     expect(find.byType(FilterChip), findsNWidgets(6));
     await t.tap(find.text('Uyi toza va xavfsiz'));
