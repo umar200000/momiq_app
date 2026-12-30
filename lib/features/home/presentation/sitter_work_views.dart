@@ -138,28 +138,75 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
     );
   }
 
+  Widget _requestNote(String id, IconData icon, String text) => Padding(
+    key: ValueKey(id),
+    padding: const EdgeInsets.only(top: 6, bottom: 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: const Color(0xFFA34C37)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text, style: const TextStyle(fontSize: 13, height: 1.3)),
+        ),
+      ],
+    ),
+  );
+
   Widget _actions(BuildContext context) {
     final id = widget.booking['id'];
+    final fits = widget.booking['fits'] != false;
+    final rivals = widget.booking['rivals'] is int
+        ? widget.booking['rivals'] as int
+        : 0;
     return switch (widget.booking['status']) {
-      'pending' => Row(
+      'pending' => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: cButton(
-              lt('Rad etish', 'Decline', 'Отклонить'),
-              _doing == null ? () => _act('reject') : null,
-              secondary: true,
-              loading: _doing == 'reject',
-              id: 'rejectOrder-$id',
+          // The place went to another order, or the day is closed.
+          if (!fits)
+            _requestNote(
+              'requestFull-$id',
+              Icons.event_busy,
+              lt(
+                'Bu sanalarda joyingiz to‘lgan yoki kun yopilgan — bu so‘rovni qabul qilib bo‘lmaydi.',
+                'Your places are taken or the day is closed for these dates — this request cannot be accepted.',
+                'На эти даты мест нет или день закрыт — эту заявку принять нельзя.',
+              ),
+            )
+          else if (rivals > 0)
+            _requestNote(
+              'requestRivals-$id',
+              Icons.info_outline,
+              lt(
+                'Bu so‘rov boshqa $rivals ta so‘rov bilan bir xil kunlarga tushgan. Faqat birini qabul qila olasiz — qabul qilsangiz, sig‘maydigan qolganlari avtomatik rad etiladi.',
+                'This request is for the same days as $rivals other request(s). Only one can be accepted — accepting it declines the others that no longer fit.',
+                'Эта заявка на те же дни, что и другие ($rivals). Принять можно только одну — остальные, которые не поместятся, будут отклонены автоматически.',
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: cButton(
-              lt('Qabul qilish', 'Accept', 'Принять'),
-              _doing == null ? () => _act('accept') : null,
-              loading: _doing == 'accept',
-              id: 'acceptOrder-$id',
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: cButton(
+                  lt('Rad etish', 'Decline', 'Отклонить'),
+                  _doing == null ? () => _act('reject') : null,
+                  secondary: true,
+                  loading: _doing == 'reject',
+                  id: 'rejectOrder-$id',
+                ),
+              ),
+              if (fits) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: cButton(
+                    lt('Qabul qilish', 'Accept', 'Принять'),
+                    _doing == null ? () => _act('accept') : null,
+                    loading: _doing == 'accept',
+                    id: 'acceptOrder-$id',
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),

@@ -25,6 +25,31 @@ class SitterWorkStore extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// The days the sitter has closed, as yyyy-mm-dd: no order runs through them.
+  Set<String> daysOff = const {};
+  String? _offSeen;
+
+  Future<CJson?> _readDaysOff() async {
+    try {
+      return await api!.request('GET', '/sitter/days-off');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Replaces the days off. Requests that run into a closed day are declined
+  /// by the server, so the orders are read again.
+  Future<void> setDaysOff(Set<String> days) async {
+    final result = await api!.request('PUT', '/sitter/days-off', {
+      'days': days.toList()..sort(),
+    });
+    if (_stale) return;
+    daysOff = {for (final d in result['days'] as List) '$d'};
+    _offSeen = jsonEncode(result);
+    _changed();
+    await refresh(orders: true);
+  }
+
   Timer? _timer;
   bool _syncing = false, _disposed = false;
   int _ticks = 0;
@@ -74,6 +99,8 @@ class SitterWorkStore extends ChangeNotifier {
                   : stamp['sitterOrders'] != _ordersStamp)
           ? await api!.request('GET', '/sitter/bookings')
           : null;
+      // Days off change only by the sitter's own hand: read with a full reload.
+      final off = orders ? await _readDaysOff() : null;
       if (_stale) return;
       if (chat != null) _chatStamp = stamp?['sitterChat'];
       if (list != null) _ordersStamp = stamp?['sitterOrders'];
@@ -81,12 +108,18 @@ class SitterWorkStore extends ChangeNotifier {
       // photos flicker.
       final seen = chat == null ? _seen : jsonEncode(chat);
       final ordersSeen = list == null ? _ordersSeen : jsonEncode(list);
-      if (seen == _seen && ordersSeen == _ordersSeen && error == null) {
+      final offSeen = off == null ? _offSeen : jsonEncode(off);
+      if (seen == _seen &&
+          ordersSeen == _ordersSeen &&
+          offSeen == _offSeen &&
+          error == null) {
         changed = false;
         return;
       }
       _seen = seen;
       _ordersSeen = ordersSeen;
+      _offSeen = offSeen;
+      if (off != null) daysOff = {for (final d in off['days'] as List) '$d'};
       if (chat != null) _chat(chat);
       if (list != null) bookings = _rows(list['bookings']);
       error = null;

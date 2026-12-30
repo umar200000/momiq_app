@@ -250,7 +250,7 @@ class CustomerBookingDetail extends StatelessWidget {
           OrderClosureNote(booking: b),
           // The sitter declined or never answered: offer someone else.
           if (b['status'] == 'cancelled' &&
-              ['sitter', 'expired'].contains(b['cancelledBy']))
+              ['sitter', 'expired', 'full'].contains(b['cancelledBy']))
             OtherSitters(store: store, booking: b),
           if (store.chatOpen(id) || store.thread(booking: id).isNotEmpty)
             cButton(

@@ -350,6 +350,7 @@ String _canceller(Object? who) => switch (who) {
     'The sitter did not answer',
     'Няня не ответила',
   ),
+  'full' => lt('Enaga band bo‘ldi', 'The sitter got booked', 'Няня занята'),
   _ => lt('Mijoz bekor qildi', 'Cancelled by the client', 'Отменил клиент'),
 };
 
@@ -381,7 +382,13 @@ class OrderClosureNote extends StatelessWidget {
           if (closed != null) cText(stepTime(closed['time']), size: 12),
           const SizedBox(height: 6),
           cText(
-            booking['cancelledBy'] == 'expired'
+            booking['cancelledBy'] == 'full'
+                ? lt(
+                    'Enaga bu sanalarga boshqa buyurtmani qabul qildi yoki shu kunlarni yopdi, shuning uchun so‘rov avtomatik bekor qilindi.',
+                    'The sitter took another order for these days or closed them, so the request was cancelled automatically.',
+                    'Няня приняла другой заказ на эти даты или закрыла их, поэтому заявка отменена автоматически.',
+                  )
+                : booking['cancelledBy'] == 'expired'
                 ? lt(
                     'Enaga so‘rovga o‘z vaqtida javob bermadi, shuning uchun u avtomatik bekor qilindi.',
                     'The sitter did not answer in time, so the request was cancelled automatically.',

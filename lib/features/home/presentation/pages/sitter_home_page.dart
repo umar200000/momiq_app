@@ -18,6 +18,7 @@ import 'dart:typed_data';
 import '../../data/sitter_work_store.dart';
 import '../sitter_work_views.dart';
 import '../sitter_home_cards.dart';
+import '../sitter_calendar.dart';
 import 'package:flutter/material.dart';
 import 'package:momiq_app/core/widgets/momiq_empty_state.dart';
 import 'package:momiq_app/core/widgets/momiq_skeleton.dart';
@@ -354,6 +355,11 @@ class _SitterHomePageState extends State<SitterHomePage>
     // Pets to hand back today come first, then how full the sitter is.
     SitterHandoverReminder(store: _work),
     SitterPlacesCard(store: _work),
+    // Which days are free, taken or off; shimmer until the orders are in.
+    if (_starting)
+      const SkeletonBox(key: ValueKey('calendarShimmer'), height: 320)
+    else
+      SitterCalendarCard(store: _work),
     if (_starting)
       const SkeletonList(key: ValueKey('sitterHomeShimmer'))
     else if (!_quiet) ...[

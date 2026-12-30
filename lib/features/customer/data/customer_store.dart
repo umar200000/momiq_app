@@ -488,6 +488,8 @@ class CustomerStore extends ChangeNotifier {
       day = DateTime(day.year, day.month, day.day + 1)
     ) {
       var occupied = sitter['occupied'] as int? ?? 0;
+      // A day the sitter has closed is taken whole.
+      if (closedDays(sitter).contains(dayKey(day))) occupied += capacity;
       for (final b in orders) {
         if (!day.isBefore(calendarDate(DateTime.parse(b['from']))) &&
             !day.isAfter(calendarDate(DateTime.parse(b['to'])))) {
@@ -504,10 +506,20 @@ class CustomerStore extends ChangeNotifier {
     return (capacity - peak).clamp(0, capacity);
   }
 
+  /// The days the sitter takes off, as yyyy-mm-dd.
+  static Set<String> closedDays(CJson sitter) => {
+    if (sitter['closed'] is List)
+      for (final d in sitter['closed'] as List) '$d',
+  };
+  static String dayKey(DateTime d) => _day(d);
+
+  /// Orders are taken for the coming month only.
+  static const bookingHorizonDays = 30;
+
   // Earliest selectable date; does not promise availability.
   DateTime firstAvailableDate(CJson sitter, {DateTime? after}) {
     final start = calendarDate(after ?? DateTime.now());
-    for (var i = 0; i < 366; i++) {
+    for (var i = 0; i <= bookingHorizonDays; i++) {
       final day = DateTime(start.year, start.month, start.day + i);
       if (availablePlaces(sitter, from: day) > 0) return day;
     }

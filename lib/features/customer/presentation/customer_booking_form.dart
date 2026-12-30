@@ -197,8 +197,32 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
     final v = await showDateRangePicker(
       context: context,
       firstDate: widget.store.firstAvailableDate(widget.sitter),
-      lastDate: DateTime(now.year + 1, now.month, now.day),
-      initialDateRange: _dates,
+      // Orders are taken for the coming month; days the sitter is full or
+      // off cannot be chosen.
+      lastDate: DateTime(
+        now.year,
+        now.month,
+        now.day + CustomerStore.bookingHorizonDays,
+      ),
+      selectableDayPredicate: (day, start, end) =>
+          widget.store.availablePlaces(widget.sitter, from: day) > 0,
+      // A range chosen earlier may have been taken since.
+      initialDateRange:
+          _dates != null &&
+              [_dates!.start, _dates!.end].every(
+                (d) =>
+                    !d.isBefore(now) &&
+                    !d.isAfter(
+                      DateTime(
+                        now.year,
+                        now.month,
+                        now.day + CustomerStore.bookingHorizonDays,
+                      ),
+                    ) &&
+                    widget.store.availablePlaces(widget.sitter, from: d) > 0,
+              )
+          ? _dates
+          : null,
       helpText: ct('Parvarish sanalari'),
       builder: (context, child) => Theme(
         data: Theme.of(context).copyWith(
