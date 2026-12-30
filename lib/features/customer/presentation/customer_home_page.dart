@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../../../core/widgets/momiq_shimmer.dart';
 import '../data/customer_feed_repository.dart';
 import '../data/customer_location_service.dart';
+import 'location_prompt.dart';
 import 'package:flutter/material.dart';
 import '../../../core/localization/app_language.dart';
 import '../../../core/theme/app_colors.dart';
@@ -31,7 +32,7 @@ class _CustomerHomePageState extends State<CustomerHomePage>
   late final CustomerStore _store = widget.store ?? CustomerStore();
   late final CustomerLocationService _locationService =
       widget.locationService ?? CustomerLocationService();
-  CustomerCoordinates? _coordinates;
+  CustomerCoordinates? get _coordinates => _store.coordinates;
   int _tab = 0;
   String? _error;
   bool _loading = true,
@@ -51,7 +52,7 @@ class _CustomerHomePageState extends State<CustomerHomePage>
     await _load();
     if (!mounted || _error != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _offerLocation();
+      if (mounted) _offerLocation(auto: true);
     });
   }
 
@@ -115,7 +116,9 @@ class _CustomerHomePageState extends State<CustomerHomePage>
     }
   }
 
-  Future<void> _offerLocation() async {
+  /// [auto] is the app's own offer on opening, made once; the location
+  /// button and the hint card ask whenever they are pressed.
+  Future<void> _offerLocation({bool auto = false}) async {
     try {
       final status = await _locationService.status();
       if (!mounted || status == CustomerLocationStatus.unsupported) return;
@@ -123,62 +126,25 @@ class _CustomerHomePageState extends State<CustomerHomePage>
         await _requestLocation();
         return;
       }
-      final enable = await showModalBottomSheet<bool>(
-        context: context,
-        backgroundColor: listingSurface,
-        isScrollControlled: true,
-        builder: (context) => SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.near_me_outlined,
-                    color: listingGold,
-                    size: 48,
-                  ),
-                  const SizedBox(height: 16),
-                  cText(
-                    lt(
-                      'Yaqiningizdagi enagalarni toping',
-                      'Find sitters near you',
-                      'Найдите няню рядом',
-                    ),
-                    size: 23,
-                    bold: true,
-                  ),
-                  const SizedBox(height: 12),
-                  cText(
-                    lt(
-                      'Joylashuvni yoqsangiz, sizga yaqin enagalar birinchi ko‘rinadi. Masofani hisoblash uchun joriy joylashuvingizdan foydalanamiz.',
-                      'Enable location to see nearby sitters first. We use your current location to calculate distance.',
-                      'Включите геолокацию, чтобы сначала видеть нянь поблизости. Местоположение нужно для расчёта расстояния.',
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  cButton(
-                    lt(
-                      'Joylashuvni yoqish',
-                      'Enable location',
-                      'Включить геолокацию',
-                    ),
-                    () => Navigator.pop(context, true),
-                    id: 'enableCustomerLocation',
-                  ),
-                  TextButton(
-                    key: const ValueKey('skipCustomerLocation'),
-                    onPressed: () => Navigator.pop(context, false),
-                    child: Text(lt('Hozir emas', 'Not now', 'Не сейчас')),
-                  ),
-                ],
-              ),
-            ),
-          ),
+      if (auto) {
+        if (await locationWasOffered() || !mounted) return;
+        await markLocationOffered();
+        if (!mounted) return;
+      }
+      final enable = await showLocationSheet(
+        context,
+        title: lt(
+          'Yaqiningizdagi enagalarni toping',
+          'Find sitters near you',
+          'Найдите няню рядом',
+        ),
+        message: lt(
+          'Joylashuvni yoqsangiz, sizga eng yaqin enagalar birinchi chiqadi va har birigacha masofa km da ko‘rinadi.',
+          'Turn location on to see the nearest sitters first, with the distance to each in km.',
+          'Включите геолокацию: ближайшие няни будут первыми, с расстоянием до каждой в км.',
         ),
       );
-      if (enable == true && mounted) await _requestLocation();
+      if (enable && mounted) await _requestLocation();
     } catch (_) {
       if (mounted) {
         cNotice(
@@ -195,50 +161,27 @@ class _CustomerHomePageState extends State<CustomerHomePage>
 
   Future<void> _requestLocation() async {
     if (_locating) return;
+    _store.locating = true;
     setState(() => _locating = true);
     try {
-      var status = await _locationService.status();
+      // Asked inside the app: the permission, then turning location on.
+      final answer = await _locationService.ask();
       if (!mounted) return;
-      if (status == CustomerLocationStatus.unsupported) {
-        cNotice(
-          context,
-          lt(
-            'Joylashuvni Android yoki iOS qurilmada yoqishingiz mumkin.',
-            'Location is available on Android or iOS.',
-            'Геолокация доступна на Android или iOS.',
-          ),
-        );
-        return;
-      }
-      if (status == CustomerLocationStatus.disabled) {
-        _waitingSettings = true;
-        await _locationService.openLocationSettings();
-        return;
-      }
-      if (status == CustomerLocationStatus.deniedForever) {
+      if (answer.outcome == LocationOutcome.blocked) {
+        // Refused for good: the phone no longer lets the app ask.
         _waitingSettings = true;
         await _locationService.openAppSettings();
         return;
       }
-      if (status == CustomerLocationStatus.denied) {
-        await _locationService.requestPermission();
-        status = await _locationService.status();
-      }
-      if (!mounted) return;
-      if (status != CustomerLocationStatus.ready) {
-        cNotice(
-          context,
-          lt(
-            'Joylashuv ruxsatisiz ham enagalarni ko‘rishingiz mumkin. Ruxsatni keyinroq yoqing.',
-            'You can still browse sitters. Enable location later.',
-            'Можно просматривать нянь без геолокации. Разрешите доступ позже.',
-          ),
-        );
+      final problem = locationProblem(answer.outcome);
+      if (problem != null) {
+        cNotice(context, problem);
         return;
       }
-      final point = await _locationService.locate();
+      final point = answer.point!;
       if (!mounted) return;
-      setState(() => _coordinates = point);
+      _store.coordinates = point;
+      setState(() {});
       if (_refreshRequest != null) await _refreshRequest;
       if (mounted) await _refreshFeed(showShimmer: false);
     } catch (_) {
@@ -253,6 +196,7 @@ class _CustomerHomePageState extends State<CustomerHomePage>
         );
       }
     } finally {
+      _store.locating = false;
       if (mounted) {
         setState(() => _locating = false);
         if (_resumePending) {
@@ -331,8 +275,14 @@ class _CustomerHomePageState extends State<CustomerHomePage>
     if (mounted) _offerReview();
   }
 
-  void _search({int? service}) =>
-      cPush(context, CustomerSearchPage(store: _store, service: service));
+  void _search({int? service}) => cPush(
+    context,
+    CustomerSearchPage(
+      store: _store,
+      service: service,
+      enableLocation: _requestLocation,
+    ),
+  );
   bool _loggingOut = false;
   Future<void> _logout() async {
     if (_loggingOut) return;
@@ -435,6 +385,17 @@ class _CustomerHomePageState extends State<CustomerHomePage>
     ),
     // The pets to collect today, above everything else.
     CustomerPickupReminder(store: _store),
+    // Location is off: say what turning it on gives.
+    if (_coordinates == null)
+      LocationHintCard(
+        busy: _locating,
+        onEnable: _requestLocation,
+        message: lt(
+          'Joylashuvni yoqing — o‘zingizga eng yaqin enagalar birinchi chiqadi va masofa km da ko‘rinadi.',
+          'Turn location on: the sitters nearest to you come first, with the distance in km.',
+          'Включите геолокацию — ближайшие няни будут первыми, с расстоянием в км.',
+        ),
+      ),
     cCard(
       Row(
         children: [

@@ -210,8 +210,9 @@ class ListingStore extends ChangeNotifier {
             value.capacity! > (housing == HousingType.apartment ? 1 : 3))) {
       return ListingProblem.capacity;
     }
-    if (value.type != ServiceType.homeVisit &&
-        value.location?.isValid != true) {
+    // Every service has the sitter's own place: the pet stays there, or the
+    // sitter sets out from it to the client's home.
+    if (value.location?.isValid != true) {
       return ListingProblem.location;
     }
     return null;

@@ -120,20 +120,25 @@ void main() {
   });
 
   testWidgets(
-    'home visit can select both and does not ask capacity or location',
+    'home visit can select both, asks no capacity and needs the sitter’s place',
     (tester) async {
       await showPanel(tester);
       await tapVisible(tester, 'create-homeVisit');
       expect(find.byKey(const ValueKey('capacity-1')), findsNothing);
-      expect(find.byKey(const ValueKey('chooseCareLocation')), findsNothing);
+      expect(find.byKey(const ValueKey('homePlaceHint')), findsOneWidget);
       await tapVisible(tester, 'pet-dog');
       await tapVisible(tester, 'pet-cat');
       await tester.enterText(
         find.byKey(const ValueKey('dailyPrice')),
         '100000',
       );
+      // Without the sitter's own place the listing is not saved.
+      await tapVisible(tester, 'saveListing');
+      expect(store[ServiceType.homeVisit], isNull);
+      await tapVisible(tester, 'chooseCareLocation');
       await tapVisible(tester, 'saveListing');
       expect(store[ServiceType.homeVisit]!.pets, {PetType.dog, PetType.cat});
+      expect(store[ServiceType.homeVisit]!.location, pickedPlace);
     },
   );
 
@@ -145,6 +150,7 @@ void main() {
           type: ServiceType.homeVisit,
           pets: {PetType.dog},
           dailyPrice: 50000,
+          location: pickedPlace,
         ),
       );
       await showPanel(tester);

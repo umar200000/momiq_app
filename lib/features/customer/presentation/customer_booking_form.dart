@@ -7,6 +7,8 @@ import '../../listings/data/listing_store.dart' show CareLocation;
 import '../../listings/presentation/care_location_page.dart';
 import 'package:flutter/material.dart';
 import '../data/customer_api.dart';
+import '../data/customer_location_service.dart';
+import 'location_prompt.dart';
 import 'customer_widgets.dart';
 import 'customer_account.dart';
 import 'customer_bookings.dart';
@@ -17,7 +19,9 @@ class CustomerBookingForm extends StatefulWidget {
     required this.store,
     required this.sitter,
     this.photoSource,
+    this.locationService,
   });
+  final CustomerLocationService? locationService;
   final CustomerStore store;
   final CJson sitter;
   final ProfilePhotoSource? photoSource;
@@ -84,6 +88,60 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
         )
       : null;
   CJson? _address;
+
+  /// A personal sitter cares at the customer's home or at their own: the
+  /// customer chooses ('customer' or 'sitter').
+  String? _place;
+  bool get _personal => widget.sitter['service'] == 2;
+  bool get _atCustomer =>
+      widget.sitter['service'] == 1 || (_personal && _place == 'customer');
+  CJson? get _sitterHome => widget.sitter['location'] is Map
+      ? CJson.from(widget.sitter['location'] as Map)
+      : null;
+
+  /// How far the sitter's home is from the customer, once location is on.
+  num? get _sitterDistance {
+    final here = widget.store.coordinates, home = _sitterHome;
+    if (here != null && home?['lat'] is num && home?['lon'] is num) {
+      return kmBetween(here, home!['lat'] as num, home['lon'] as num);
+    }
+    return widget.sitter['distance'] is num
+        ? widget.sitter['distance'] as num
+        : null;
+  }
+
+  bool _locating = false;
+  Future<void> _enableLocation() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final answer = await (widget.locationService ?? CustomerLocationService())
+          .ask();
+      if (!mounted) return;
+      final problem = locationProblem(answer.outcome);
+      if (problem != null) {
+        cNotice(context, problem);
+        return;
+      }
+      widget.store.coordinates = answer.point;
+      // The catalog re-sorts by the new position in the background.
+      widget.store.refreshSitters().catchError((_) {});
+    } catch (_) {
+      if (mounted) {
+        cNotice(
+          context,
+          lt(
+            'Joylashuv aniqlanmadi. Qayta urinib ko‘ring.',
+            'Could not find your location. Retry.',
+            'Не удалось определить местоположение. Повторите.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
   bool _saving = false;
   int get days => _dates == null ? 0 : careDays(_dates!.start, _dates!.end);
   Future<void> _pickPassport(String petId) async {
@@ -184,9 +242,18 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
       );
       return;
     }
-    if (_step == 1 &&
-        (_dates == null ||
-            (widget.sitter['service'] == 1 && _address == null))) {
+    if (_step == 1 && _dates != null && _personal && _place == null) {
+      cNotice(
+        context,
+        lt(
+          'Enaga qayerda qarashini tanlang.',
+          'Choose where the sitter should care.',
+          'Выберите, где няня будет ухаживать.',
+        ),
+      );
+      return;
+    }
+    if (_step == 1 && (_dates == null || (_atCustomer && _address == null))) {
       cNotice(
         context,
         lt(
@@ -214,8 +281,8 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
         from: _dates!.start,
         to: _dates!.end,
         // Care at the sitter's place uses the address of their listing.
-        address:
-            _address ?? CJson.from(widget.sitter['location'] as Map? ?? {}),
+        address: _atCustomer ? _address! : _sitterHome ?? {},
+        place: _personal ? _place : null,
       );
       if (mounted) {
         Navigator.of(context).pushReplacement(
@@ -452,10 +519,154 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
                 ],
               ),
             ),
-            if (widget.sitter['service'] == 1)
+            if (_personal)
               cCard(
                 Column(
+                  key: const ValueKey('carePlace'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    cText(
+                      lt(
+                        'Enaga hayvoningizga qayerda qarasin?',
+                        'Where should the sitter care for your pet?',
+                        'Где няне ухаживать за питомцем?',
+                      ),
+                      bold: true,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final (value, icon, label) in [
+                      (
+                        'customer',
+                        Icons.home_outlined,
+                        lt('Mening uyimda', 'At my home', 'У меня дома'),
+                      ),
+                      (
+                        'sitter',
+                        Icons.pets_outlined,
+                        lt(
+                          'Enaganing uyida',
+                          'At the sitter’s home',
+                          'Дома у няни',
+                        ),
+                      ),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Material(
+                          color: _place == value
+                              ? listingGold.withValues(alpha: .16)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                          child: InkWell(
+                            key: ValueKey('place-$value'),
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () => setState(() => _place = value),
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: _place == value
+                                      ? listingGold
+                                      : const Color(0xFFE3D7C7),
+                                  width: _place == value ? 2 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(icon, color: listingGold),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      label,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                  if (_place == value)
+                                    const Icon(
+                                      Icons.check_circle,
+                                      color: listingGold,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            // The pet stays at the sitter's: where that is and how far.
+            if (_personal && _place == 'sitter')
+              cCard(
+                Column(
+                  key: const ValueKey('sitterHome'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    cRow(
+                      Icons.location_on_outlined,
+                      '${_sitterHome?['address'] ?? lt('Enaganing uyi', 'The sitter’s home', 'Дом няни')}',
+                    ),
+                    if (_sitterDistance != null)
+                      cRow(
+                        Icons.near_me_outlined,
+                        lt(
+                          'Sizdan ${kmText(_sitterDistance!)}',
+                          '${kmText(_sitterDistance!)} from you',
+                          '${kmText(_sitterDistance!)} от вас',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (_personal && _place == 'sitter' && _sitterDistance == null)
+              LocationHintCard(
+                busy: _locating,
+                onEnable: _enableLocation,
+                message: lt(
+                  'Joylashuvni yoqsangiz, enaganing uyi sizdan necha km uzoqligi ko‘rinadi.',
+                  'Turn location on to see how many km away the sitter’s home is.',
+                  'Включите геолокацию, чтобы увидеть, в скольких км дом няни.',
+                ),
+              ),
+            if (_atCustomer)
+              cCard(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // The sitter travels to this address, wherever the
+                    // customer happens to be while booking.
+                    Padding(
+                      key: const ValueKey('homeAddressNote'),
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            size: 20,
+                            color: listingGold,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              lt(
+                                'Hozir turgan joyingizni emas, uyingiz manzilini kiriting — enaga aynan shu manzilga keladi.',
+                                'Enter your home address, not where you are now — the sitter comes to this address.',
+                                'Укажите адрес дома, а не место, где вы сейчас, — няня приедет именно по этому адресу.',
+                              ),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     cRow(
                       Icons.location_on_outlined,
                       _address?['address'] ??
@@ -601,12 +812,7 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
                   ),
                   cRow(
                     Icons.location_on_outlined,
-                    _address?['address'] ??
-                        lt(
-                          'Toshkent, Oybek ko‘chasi, 12',
-                          '12 Oybek Street, Tashkent',
-                          'Ташкент, ул. Ойбек, 12',
-                        ),
+                    '${(_atCustomer ? _address : _sitterHome)?['address'] ?? ''}',
                   ),
                   cRow(
                     Icons.videocam_outlined,

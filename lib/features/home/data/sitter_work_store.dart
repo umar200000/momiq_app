@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/localization/app_language.dart';
 import '../../customer/data/customer_api.dart';
+import '../../customer/data/customer_feed_repository.dart'
+    show CustomerCoordinates;
 import '../../customer/data/customer_store.dart' show CJson;
 
 /// Orders and client chats of the signed-in sitter, kept fresh by polling.
@@ -14,6 +16,15 @@ class SitterWorkStore extends ChangeNotifier {
   Map<String, CJson> customers = const {};
   bool loaded = false;
   String? error;
+
+  /// Where the sitter is now, when they have turned location on. It stays on
+  /// the phone: only distances to clients' homes are worked out from it.
+  CustomerCoordinates? coordinates;
+  void locate(CustomerCoordinates? point) {
+    coordinates = point;
+    if (!_disposed) notifyListeners();
+  }
+
   Timer? _timer;
   bool _syncing = false, _disposed = false;
   int _ticks = 0;

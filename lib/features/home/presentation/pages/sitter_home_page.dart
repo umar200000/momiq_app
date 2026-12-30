@@ -1,3 +1,6 @@
+import '../../../customer/data/customer_location_service.dart';
+import '../../../customer/presentation/location_prompt.dart';
+import '../../../customer/presentation/customer_widgets.dart' show cNotice;
 import '../../../listings/data/listing_store.dart';
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import '../../../customer/data/customer_api.dart';
@@ -30,7 +33,9 @@ class SitterHomePage extends StatefulWidget {
     this.firstName = '',
     this.lastName = '',
     this.careAnimalCount = 0,
+    this.locationService,
   });
+  final CustomerLocationService? locationService;
   final Uint8List? avatar;
   final String firstName;
   final String lastName;
@@ -57,6 +62,50 @@ class _SitterHomePageState extends State<SitterHomePage>
     _work.addListener(_workChanged);
     _work.load().catchError((_) {});
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerLocation());
+  }
+
+  late final CustomerLocationService _location =
+      widget.locationService ?? CustomerLocationService();
+
+  /// On opening: the position is read if location is already on; otherwise
+  /// the app offers once to turn it on, inside the app.
+  Future<void> _offerLocation() async {
+    try {
+      final status = await _location.status();
+      if (!mounted || status == CustomerLocationStatus.unsupported) return;
+      if (status == CustomerLocationStatus.ready) {
+        _work.locate(await _location.current());
+        return;
+      }
+      if (await locationWasOffered() || !mounted) return;
+      await markLocationOffered();
+      if (!mounted) return;
+      final agreed = await showLocationSheet(
+        context,
+        title: lt(
+          'Joylashuvni yoqing',
+          'Turn location on',
+          'Включите геолокацию',
+        ),
+        message: lt(
+          'Mijoz sizni uyiga chaqirganda, uning uyi sizdan necha km uzoqligini ko‘rasiz. Joylashuvingiz telefonda qoladi va mijozlarga ko‘rsatilmaydi.',
+          'When a client asks you to their home, you see how many km away it is. Your position stays on the phone and is not shown to clients.',
+          'Когда клиент зовёт вас к себе, вы увидите, в скольких км его дом. Ваше местоположение остаётся в телефоне и не показывается клиентам.',
+        ),
+      );
+      if (!agreed || !mounted) return;
+      final answer = await _location.ask();
+      if (!mounted) return;
+      final problem = locationProblem(answer.outcome);
+      if (problem != null) {
+        cNotice(context, problem);
+        return;
+      }
+      _work.locate(answer.point);
+    } catch (_) {
+      // Orders work without it: distances are then counted from the listing.
+    }
   }
 
   /// Polling pauses while the app is in the background; catch up on return.

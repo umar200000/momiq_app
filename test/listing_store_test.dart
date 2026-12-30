@@ -48,7 +48,6 @@ void main() {
           listing(
             ServiceType.homeVisit,
             pets: {PetType.dog, PetType.cat},
-            location: null,
           ),
         ),
         isNull,
@@ -79,7 +78,8 @@ void main() {
       expect(store.validate(listing(type, price: -1)), ListingProblem.price);
       expect(
         store.validate(listing(type, location: null)),
-        type == ServiceType.homeVisit ? isNull : ListingProblem.location,
+        // The sitter's own place is asked for every service.
+        ListingProblem.location,
       );
     }
     expect(

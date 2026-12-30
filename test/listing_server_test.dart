@@ -47,6 +47,11 @@ void main() {
         type: ServiceType.homeVisit,
         pets: {PetType.cat},
         dailyPrice: 50000,
+        location: const CareLocation(
+          latitude: 41.3,
+          longitude: 69.2,
+          address: 'Toshkent',
+        ),
       );
       await store.save(listing);
       expect((saved['listings'] as List).single['price'], 50000);

@@ -5,6 +5,7 @@ import 'customer_home_design.dart';
 import 'package:flutter/material.dart';
 import '../../listings/data/listing_store.dart' show CareLocation;
 import '../../listings/presentation/care_location_preview.dart';
+import 'location_prompt.dart';
 import 'customer_widgets.dart';
 import 'customer_booking_form.dart';
 import 'customer_bookings.dart';
@@ -32,7 +33,7 @@ class SitterCard extends StatelessWidget {
                   cRating(customerReviewSummary(store, sitter)),
                   cText(
                     sitter['distance'] is num
-                        ? '${(sitter['distance'] as num).toStringAsFixed(1)} ${lt('km', 'km', 'км')}'
+                        ? kmText(sitter['distance'] as num)
                         : 'Masofa aniqlanmagan',
                     size: 12,
                   ),
@@ -81,10 +82,14 @@ class CustomerSearchPage extends StatefulWidget {
     required this.store,
     this.service,
     this.favoritesOnly = false,
+    this.enableLocation,
   });
   final CustomerStore store;
   final int? service;
   final bool favoritesOnly;
+
+  /// Asks for the position; the list re-sorts by itself once it is known.
+  final Future<void> Function()? enableLocation;
   @override
   State<CustomerSearchPage> createState() => _CustomerSearchPageState();
 }
@@ -181,7 +186,24 @@ class _CustomerSearchPageState extends State<CustomerSearchPage> {
             ],
           ),
           const SizedBox(height: 14),
-          if (results.isEmpty)
+          if (widget.enableLocation != null && widget.store.coordinates == null)
+            LocationHintCard(
+              busy: widget.store.locating,
+              onEnable: () => widget.enableLocation!(),
+              message: lt(
+                'Joylashuv o‘chiq. Yoqsangiz, enagalar sizga yaqinligiga qarab tartiblanadi va har birigacha masofa km da ko‘rinadi.',
+                'Location is off. Turn it on and sitters are ordered by how near they are, with the distance to each in km.',
+                'Геолокация выключена. Включите её — няни будут упорядочены по близости, с расстоянием до каждой в км.',
+              ),
+            ),
+          // The nearest sitters are being worked out.
+          if (widget.store.locating)
+            const SkeletonList(
+              key: ValueKey('nearbyShimmer'),
+              count: 3,
+              picture: true,
+            )
+          else if (results.isEmpty)
             Center(
               child: MomiqEmptyState(
                 key: const ValueKey('emptySearch'),
@@ -200,8 +222,9 @@ class _CustomerSearchPageState extends State<CustomerSearchPage> {
                       ),
               ),
             ),
-          for (final sitter in results)
-            SitterCard(store: widget.store, sitter: sitter),
+          if (!widget.store.locating)
+            for (final sitter in results)
+              SitterCard(store: widget.store, sitter: sitter),
         ],
       );
     },

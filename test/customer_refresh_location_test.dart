@@ -11,7 +11,14 @@ import 'package:momiq_app/features/customer/presentation/customer_home_page.dart
 
 class FakeLocation extends CustomerLocationService {
   CustomerLocationStatus value = CustomerLocationStatus.denied;
-  int requested = 0, located = 0, settings = 0, appSettings = 0;
+  int requested = 0, located = 0, settings = 0, appSettings = 0, turnedOn = 0;
+  @override
+  Future<bool> turnOn() async {
+    turnedOn++;
+    value = CustomerLocationStatus.ready;
+    return true;
+  }
+
   bool grant = true;
   Completer<CustomerCoordinates>? pendingLocation;
   @override
@@ -85,7 +92,7 @@ void main() {
       final loc = FakeLocation();
       await open(t, s, loc);
       expect(
-        find.textContaining('sizga yaqin enagalar birinchi'),
+        find.textContaining('enagalar birinchi chiqadi va har birigacha'),
         findsOneWidget,
       );
       await t.tap(find.byKey(const ValueKey('skipCustomerLocation')));
@@ -113,20 +120,19 @@ void main() {
     },
   );
   testWidgets(
-    'disabled location resumes after settings without repeated settings loop',
+    'location that is off is turned on inside the app, not in settings',
     (t) async {
       final s = CustomerStore(feedRepository: FakeFeed());
       final loc = FakeLocation()..value = CustomerLocationStatus.disabled;
       await open(t, s, loc);
       await t.tap(find.byKey(const ValueKey('enableCustomerLocation')));
       await t.pumpAndSettle();
-      expect(loc.settings, 1);
-      loc.value = CustomerLocationStatus.ready;
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await t.pumpAndSettle();
+      expect((loc.turnedOn, loc.settings, loc.appSettings), (1, 0, 0));
       expect(loc.located, 1);
       expect(s.sitters.first['id'], 'nilufar');
+      // The nearest sitters are in, so the hint is gone.
+      expect(s.coordinates, isNotNull);
+      expect(find.byKey(const ValueKey('locationHint')), findsNothing);
     },
   );
   testWidgets(

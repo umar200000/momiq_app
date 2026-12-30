@@ -237,9 +237,22 @@ class CustomerStore extends ChangeNotifier {
     }
   }
 
+  /// Where the customer is, once they turn location on: sitters are sorted
+  /// by how near they are and show the distance.
+  CustomerCoordinates? coordinates;
+  bool _locating = false;
+  bool get locating => _locating;
+  set locating(bool value) {
+    if (_locating == value || _disposed) return;
+    _locating = value;
+    notifyListeners();
+  }
+
   Future<void> refreshSitters({CustomerCoordinates? location}) async {
     final version = ++_feedVersion;
-    final result = await feedRepository.fetchSitters(location: location);
+    final result = await feedRepository.fetchSitters(
+      location: location ?? coordinates,
+    );
     if (_disposed || version != _feedVersion) return;
     _sitters = result;
     customerSitters
@@ -511,9 +524,12 @@ class CustomerStore extends ChangeNotifier {
     CJson instructions = const {},
     Map<String, String> petPassports = const {},
     required CJson address,
+    String? place,
   }) async {
     final result = await _order('/bookings', {
       'sitter': sitterId,
+      // A personal sitter: at the customer's home or at the sitter's.
+      'place': ?place,
       'petIds': petIds ?? [?petId],
       'from': _day(from),
       'to': _day(to),

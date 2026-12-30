@@ -23,12 +23,13 @@ class ApiCustomerFeedRepository implements CustomerFeedRepository {
         .toList();
     if (location == null) return sitters;
     for (final s in sitters) {
-      final place = s['location'];
+      // A visiting sitter publishes only a rounded point, not the address.
+      final place = s['location'] ?? s['near'];
       if (s['distance'] is! num &&
           place is Map &&
           place['lat'] is num &&
           place['lon'] is num) {
-        s['distance'] = _km(location, place['lat'], place['lon']);
+        s['distance'] = km(location, place['lat'], place['lon']);
       }
     }
     double rank(CJson s) =>
@@ -36,7 +37,7 @@ class ApiCustomerFeedRepository implements CustomerFeedRepository {
     return sitters..sort((a, b) => rank(a).compareTo(rank(b)));
   }
 
-  static double _km(CustomerCoordinates from, num lat, num lon) {
+  static double km(CustomerCoordinates from, num lat, num lon) {
     double rad(num v) => v * pi / 180;
     final a =
         pow(sin(rad(lat - from.latitude) / 2), 2) +

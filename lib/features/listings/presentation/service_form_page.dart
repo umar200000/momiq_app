@@ -77,17 +77,15 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
     pets: _pets,
     dailyPrice: int.tryParse(_price.text.replaceAll(' ', '')) ?? 0,
     capacity: widget.type == ServiceType.boarding ? _capacity : null,
-    location: _visiting ? null : _location,
+    location: _location,
     active: _original?.active ?? true,
   );
 
   @override
   void initState() {
     super.initState();
-    if (!_visiting) {
-      _access.addListener(_accessChanged);
-      _access.start();
-    }
+    _access.addListener(_accessChanged);
+    _access.start();
     _original = widget.store[widget.type];
     if (_original != null) {
       _pets.addAll(_original.pets);
@@ -248,15 +246,40 @@ class _ServiceFormPageState extends State<ServiceFormPage> {
                         ],
                       ),
                     ],
-                    if (!_visiting) ...[
+                    ...[
                       const SizedBox(height: 20),
                       sectionLabel(
-                        lt(
-                          'Parvarish manzili *',
-                          'Care location *',
-                          'Адрес ухода *',
-                        ),
+                        widget.type == ServiceType.boarding
+                            ? lt(
+                                'Parvarish manzili *',
+                                'Care location *',
+                                'Адрес ухода *',
+                              )
+                            : lt(
+                                'Uyingiz manzili *',
+                                'Your home address *',
+                                'Адрес вашего дома *',
+                              ),
                       ),
+                      if (widget.type != ServiceType.boarding)
+                        Padding(
+                          key: const ValueKey('homePlaceHint'),
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            _visiting
+                                ? lt(
+                                    'Mijozlar sizni yaqinligingizga qarab topadi, mijoz uyigacha masofa ham shu manzildan hisoblanadi. Aniq manzil mijozga ko‘rsatilmaydi.',
+                                    'Clients find you by how near you are, and the distance to a client’s home is counted from here. The exact address is not shown to clients.',
+                                    'Клиенты находят вас по близости, от этого адреса считается и расстояние до дома клиента. Точный адрес клиентам не показывается.',
+                                  )
+                                : lt(
+                                    'Mijozlar sizni yaqinligingizga qarab topadi. Mijoz hayvonni sizning uyingizda qoldirishni tanlasa, parvarish shu manzilda bo‘ladi.',
+                                    'Clients find you by how near you are. If a client chooses care at your home, the pet stays at this address.',
+                                    'Клиенты находят вас по близости. Если клиент выберет уход у вас дома, питомец будет по этому адресу.',
+                                  ),
+                            style: profileText(12),
+                          ),
+                        ),
                       if (!_access.ready)
                         MapRequirementsPanel(controller: _access)
                       else

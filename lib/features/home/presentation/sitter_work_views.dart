@@ -1,4 +1,5 @@
 import '../../customer/presentation/order_contact.dart';
+import '../../customer/presentation/location_prompt.dart';
 import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import 'dart:convert';
 
@@ -490,6 +491,47 @@ class _SitterStepPanelState extends State<SitterStepPanel> {
   }
 }
 
+/// How far the client's home is, for care that happens there; null otherwise.
+/// A visiting sitter's trips are counted from their own home (the server does
+/// it). A personal sitter may be anywhere, so the distance is from where they
+/// are now when location is on, and from their home when it is not.
+num? sitterTripKm(SitterWorkStore store, CJson b) {
+  final atClient = b['place'] == 'customer' || b['service'] == 1;
+  if (!atClient) return null;
+  final home = b['address'], here = store.coordinates;
+  if (b['service'] == 2 &&
+      here != null &&
+      home is Map &&
+      home['lat'] is num &&
+      home['lon'] is num) {
+    return kmBetween(here, home['lat'] as num, home['lon'] as num);
+  }
+  return b['distance'] is num ? b['distance'] as num : null;
+}
+
+/// Where the care takes place and, at the client's home, how far that is.
+List<Widget> sitterPlaceRows(SitterWorkStore store, CJson b) {
+  final km = sitterTripKm(store, b);
+  return [
+    if (b['service'] == 2)
+      cRow(
+        Icons.place_outlined,
+        b['place'] == 'customer'
+            ? lt('Mijozning uyida', 'At the client’s home', 'Дома у клиента')
+            : lt('Sizning uyingizda', 'At your home', 'У вас дома'),
+      ),
+    if (km != null)
+      cRow(
+        Icons.near_me_outlined,
+        lt(
+          'Mijoz uyigacha ${kmText(km)}',
+          '${kmText(km)} to the client’s home',
+          'До дома клиента ${kmText(km)}',
+        ),
+      ),
+  ];
+}
+
 class SitterOrderCard extends StatelessWidget {
   const SitterOrderCard({
     super.key,
@@ -525,6 +567,7 @@ class SitterOrderCard extends StatelessWidget {
         ),
         cRow(Icons.person_outline, sitterClientName(booking)),
         cRow(Icons.home_outlined, ct(customerServices[booking['service']])),
+        ...sitterPlaceRows(store, booking),
         cRow(
           Icons.calendar_today_outlined,
           '${shortDate(booking['from'])} — ${shortDate(booking['to'])}',
@@ -672,6 +715,7 @@ class SitterOrderDetail extends StatelessWidget {
                     Icons.location_on_outlined,
                     '${b['address']['address'] ?? ''}',
                   ),
+                ...sitterPlaceRows(store, b),
               ],
             ),
           ),
