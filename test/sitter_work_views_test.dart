@@ -165,6 +165,9 @@ void main() {
       ..bookings = [
         {
           ..._booking('B2', 'active', photo),
+          // The last day has come: the pet can be handed back.
+          'from': '2020-01-10',
+          'to': '2020-01-12',
           'accepted': '2030-01-09T08:00:00+00:00',
           'received': {'time': '2030-01-10T09:30:00+00:00', 'count': 1},
         },

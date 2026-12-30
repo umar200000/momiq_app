@@ -30,6 +30,9 @@ String dayMonth(DateTime day) {
   return lt('${day.day}-${m.$1}', '${day.day} ${m.$2}', '${day.day} ${m.$3}');
 }
 
+/// "From that day", as in "2-yanvardan".
+String fromDay(DateTime day) => _from(day);
+
 String _from(DateTime day) {
   final m = _months[day.month - 1];
   return lt(

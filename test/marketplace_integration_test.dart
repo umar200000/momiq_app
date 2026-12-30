@@ -96,7 +96,8 @@ void main() {
         petIds: ['cat1'],
         petPassports: {'cat1': image('momiq_wordmark.png')},
         from: today,
-        to: today.add(const Duration(days: 1)),
+        // One day, so the pet can be handed back today.
+        to: today,
         address: {},
       );
       expect(store.list('bookings').single['status'], 'pending');

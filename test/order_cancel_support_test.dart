@@ -254,7 +254,10 @@ void main() {
   });
 
   testWidgets('taking and handing back look different', (t) async {
-    final s = sitter([_order('B2', 'accepted'), _order('B3', 'active')]);
+    final s = sitter([
+      _order('B2', 'accepted'),
+      {..._order('B3', 'active'), 'to': '2020-01-12'}, // its last day has come
+    ]);
     await show(
       t,
       Scaffold(

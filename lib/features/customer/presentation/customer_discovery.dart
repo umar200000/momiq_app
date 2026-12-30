@@ -361,8 +361,13 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
             size: 18,
           ),
           cButton(
+            // A full sitter can still be booked from the day a place frees.
             store.availablePlaces(sitter) == 0
-                ? 'Hozircha band'
+                ? lt(
+                    '${fromDay(store.firstAvailableDate(sitter))} band qilish',
+                    'Book ${fromDay(store.firstAvailableDate(sitter)).toLowerCase()}',
+                    'Забронировать ${fromDay(store.firstAvailableDate(sitter)).toLowerCase()}',
+                  )
                 : 'Band qilish',
             () => cPush(
               context,

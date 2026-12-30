@@ -8,6 +8,7 @@ import 'package:momiq_app/features/customer/presentation/customer_widgets.dart';
 import 'package:momiq_app/features/customer/presentation/order_reminders.dart';
 import 'package:momiq_app/features/home/data/sitter_work_store.dart';
 import 'package:momiq_app/features/home/presentation/sitter_home_cards.dart';
+import 'package:momiq_app/features/home/presentation/sitter_work_views.dart';
 import 'package:momiq_app/features/listings/data/listing_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -289,6 +290,37 @@ void main() {
           : findsNothing,
     );
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a pet is not handed back before the last day', (t) async {
+    final s = sitter([_order('B1', 'active', from: -1, to: 3)]);
+    await show(t, SitterOrderCard(store: s, booking: s.bookings.single));
+    expect(find.byKey(const ValueKey('handoverDay-B1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('openStep-B1')), findsNothing);
+    await show(t, SitterStepPanel(store: s, booking: s.bookings.single));
+    expect(find.byKey(const ValueKey('handoverWaits')), findsOneWidget);
+    expect(find.text('Topshirdim'), findsNothing);
+    expect(find.textContaining('supportga yozing'), findsOneWidget);
+    // On the last day the step opens.
+    final due = sitter([_order('B2', 'active', from: -3, to: 0)]);
+    await show(t, SitterStepPanel(store: due, booking: due.bookings.single));
+    expect(find.byKey(const ValueKey('handoverWaits')), findsNothing);
+    expect(find.text('Topshirdim'), findsOneWidget);
+  });
+
+  testWidgets('a full sitter is booked from the day a place frees', (t) async {
+    final s = await customer();
+    final entry = <String, dynamic>{
+      'id': 'abc.boarding',
+      'service': 0,
+      'capacity': 1,
+      'busy': [
+        {'from': _iso(0), 'to': _iso(2), 'pets': 1},
+      ],
+    };
+    expect(s.availablePlaces(entry), 0);
+    expect(s.firstAvailableDate(entry), _day(3));
+    expect(fromDay(_day(3)), '${dayMonth(_day(3))}dan');
   });
 
   test('taking and handing back use two colours of the app', () {

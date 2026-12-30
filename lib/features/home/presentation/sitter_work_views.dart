@@ -168,6 +168,12 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
                 store: widget.store,
                 booking: widget.booking,
               )
+            : _handoverWaits(widget.booking)
+            ? Padding(
+                key: ValueKey('handoverDay-$id'),
+                padding: const EdgeInsets.only(top: 6),
+                child: cRow(Icons.event_outlined, _handoverDay(widget.booking)),
+              )
             : cButton(
                 _stepTitle(widget.booking),
                 () => cPush(
@@ -184,6 +190,20 @@ class _SitterOrderActionsState extends State<SitterOrderActions> {
 }
 
 bool _visit(CJson booking) => booking['service'] == 1;
+
+/// The pet is in care and its last day has not come: it cannot be handed
+/// back yet, only through support.
+bool _handoverWaits(CJson booking) =>
+    booking['status'] == 'active' &&
+    calendarDate(
+      DateTime.parse(booking['to']),
+    ).isAfter(calendarDate(DateTime.now()));
+
+String _handoverDay(CJson booking) => lt(
+  'Topshirish kuni: ${shortDate(booking['to'])}',
+  'Handover day: ${shortDate(booking['to'])}',
+  'День возврата: ${shortDate(booking['to'])}',
+);
 
 /// An arrow into the home for taking the pet, out of it for handing it back.
 IconData _stepIcon(CJson booking) => booking['status'] == 'accepted'
@@ -306,6 +326,26 @@ class _SitterStepPanelState extends State<SitterStepPanel> {
   @override
   Widget build(BuildContext context) {
     final visit = _visit(widget.booking);
+    if (_handoverWaits(widget.booking)) {
+      return cCard(
+        Column(
+          key: const ValueKey('handoverWaits'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            cText(_handoverDay(widget.booking), bold: true, size: 17),
+            const SizedBox(height: 4),
+            cText(
+              lt(
+                'Hayvonni shu kuni rasmga olib topshirasiz. Muddatidan oldin topshirish kerak bo‘lsa, supportga yozing.',
+                'On that day you photograph the pet and hand it back. To end earlier, write to support.',
+                'В этот день вы сфотографируете питомца и вернёте его. Чтобы завершить раньше, напишите в поддержку.',
+              ),
+              size: 13,
+            ),
+          ],
+        ),
+      );
+    }
     final missing = lt(
       'Avval hayvonni rasmga oling.',
       'Take a photo of the pet first.',
