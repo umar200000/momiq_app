@@ -99,6 +99,99 @@ const _words = <String, List<String>>{
   'Hech narsa topilmadi': ['Nothing found', 'Ничего не найдено'],
   'Hozircha bo‘sh': ['Nothing here yet', 'Пока пусто'],
   'Jami': ['Total', 'Итого'],
+  'Qush': ['Bird', 'Птица'],
+  'Baliq': ['Fish', 'Рыба'],
+  'Quyon': ['Rabbit', 'Кролик'],
+  'Toshbaqa': ['Turtle', 'Черепаха'],
+  'Band': ['Busy', 'Занята'],
+  'Bo‘sh': ['Free', 'Свободна'],
+  'To‘liq band · bo‘sh joy yo‘q': [
+    'Fully booked · no free places',
+    'Мест нет · всё занято',
+  ],
+  'Shaxsiy enaga faqat 1 ta hayvon qabul qiladi.': [
+    'A personal sitter takes only 1 pet.',
+    'Личная няня берёт только 1 питомца.',
+  ],
+  'Hozircha band': ['Busy for now', 'Пока занята'],
+  'Hali sharh yo‘q': ['No reviews yet', 'Отзывов пока нет'],
+  'Enaga mavjud emas': ['Sitter unavailable', 'Няня недоступна'],
+  'Uy sharoiti': ['Home conditions', 'Условия дома'],
+  'Men haqimda': ['About me', 'Обо мне'],
+  'Ma’lumot kiritilmagan': ['No information added', 'Информация не указана'],
+  'Masofa aniqlanmagan': ['Distance unknown', 'Расстояние неизвестно'],
+  'Narx oralig‘ini to‘g‘ri kiriting.': [
+    'Enter a valid price range.',
+    'Укажите корректный диапазон цен.',
+  ],
+  'Natijalarni ko‘rsatish': ['Show results', 'Показать результаты'],
+  'Minimal narx (so‘m)': ['Minimum price (UZS)', 'Минимальная цена (сум)'],
+  'Maksimal narx (so‘m)': ['Maximum price (UZS)', 'Максимальная цена (сум)'],
+  'Reyting 4.8 va yuqori': ['Rating 4.8 and higher', 'Рейтинг 4.8 и выше'],
+  'Tozalash': ['Reset', 'Сбросить'],
+  'Qayta urinish': ['Try again', 'Повторить'],
+  'Mening profilim': ['My profile', 'Мой профиль'],
+  'Hayvonlar': ['Pets', 'Питомцы'],
+  'Saqlangan': ['Saved', 'Избранные'],
+  'Shaxsiy ma’lumotlar va sozlamalar': [
+    'Personal details and settings',
+    'Личные данные и настройки',
+  ],
+  'Ma’lumotlarni tozalab bo‘lmadi. Qayta urinib ko‘ring.': [
+    'Could not clear the data. Please try again.',
+    'Не удалось очистить данные. Повторите попытку.',
+  ],
+  'Rasm ochilmadi.': ['Could not open the photo.', 'Не удалось открыть фото.'],
+  'Yoshni 0–100 oralig‘ida kiriting.': [
+    'Enter an age from 0 to 100.',
+    'Введите возраст от 0 до 100.',
+  ],
+  'Saqlanmadi.': ['Not saved.', 'Не сохранено.'],
+  'Saqlanmadi. Qayta urinib ko‘ring.': [
+    'Not saved. Please try again.',
+    'Не сохранено. Повторите попытку.',
+  ],
+  'Manzilni xaritadan belgilang va nomini kiriting.': [
+    'Mark the address on the map and give it a name.',
+    'Отметьте адрес на карте и укажите название.',
+  ],
+  'Xaritadan tanlash': ['Choose on the map', 'Выбрать на карте'],
+  'Manzil nomi': ['Address name', 'Название адреса'],
+  'Xonadon (ixtiyoriy)': ['Apartment (optional)', 'Квартира (необязательно)'],
+  'Murojaatingiz': ['Your message', 'Ваше обращение'],
+  'Murojaatingizni yozing.': [
+    'Write your message.',
+    'Напишите ваше обращение.',
+  ],
+  'Murojaatingiz adminga yuborildi.': [
+    'Your message was sent to the admin.',
+    'Ваше обращение отправлено администратору.',
+  ],
+  'Murojaat yuborilmadi. Hisobingizga kiring.': [
+    'Message not sent. Sign in to your account.',
+    'Обращение не отправлено. Войдите в аккаунт.',
+  ],
+  'Buyurtma qanday beriladi?': [
+    'How do I make a booking?',
+    'Как оформить заказ?',
+  ],
+  'Enagani, hayvoningizni va sanalarni tanlang, so‘ng buyurtmani yuboring.': [
+    'Choose a sitter, your pet and the dates, then send the request.',
+    'Выберите няню, питомца и даты, затем отправьте заявку.',
+  ],
+  'Buyurtmani qanday bekor qilaman?': [
+    'How do I cancel a booking?',
+    'Как отменить заказ?',
+  ],
+  'Buyurtma tafsilotlarida Bekor qilish tugmasini bosing va sababini yozing.': [
+    'Tap Cancel in the booking details and write the reason.',
+    'Нажмите «Отменить» в деталях заказа и напишите причину.',
+  ],
+  'Video hisobot qayerda?': ['Where is the video report?', 'Где видеоотчёт?'],
+  'Buyurtma tafsilotlaridan Bugungi parvarish sahifasini oching.': [
+    'Open Today’s care from the booking details.',
+    'Откройте «Уход сегодня» в деталях заказа.',
+  ],
 };
 Widget cText(
   String text, {

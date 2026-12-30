@@ -127,7 +127,7 @@ class _SupportCardState extends State<SupportCard> {
 /// The button on an open order that leads to [OrderSupportPage].
 Widget orderSupportButton(VoidCallback? onTap, {bool loading = false}) =>
     cButton(
-      'Support',
+      lt('Support', 'Support', 'Поддержка'),
       onTap,
       secondary: true,
       loading: loading,
@@ -201,7 +201,7 @@ class _OrderSupportPageState extends State<OrderSupportPage> {
     final inCare = widget.status == 'active';
     final reject = widget.sitter && widget.status == 'pending';
     return CustomerPage(
-      title: 'Support',
+      title: lt('Support', 'Support', 'Поддержка'),
       children: [
         cText(
           lt('Qanday yordam kerak?', 'How can we help?', 'Чем помочь?'),

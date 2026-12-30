@@ -54,9 +54,21 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
         context,
         available == 0
             ? (widget.sitter['service'] == 1
-                  ? 'Enaga boshqa mijozda band.'
-                  : 'Enagada bo‘sh joy yo‘q.')
-            : 'Ko‘pi bilan $available ta hayvon tanlash mumkin.',
+                  ? lt(
+                      'Enaga boshqa mijozda band.',
+                      'The sitter is busy with another client.',
+                      'Няня занята у другого клиента.',
+                    )
+                  : lt(
+                      'Enagada bo‘sh joy yo‘q.',
+                      'The sitter has no free places.',
+                      'У няни нет свободных мест.',
+                    ))
+            : lt(
+                'Ko‘pi bilan $available ta hayvon tanlash mumkin.',
+                'You can select up to $available pets.',
+                'Можно выбрать не больше $available питомцев.',
+              ),
       );
     } else {
       setState(() {
@@ -88,13 +100,13 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
               ListTile(
                 key: const ValueKey('passport-camera'),
                 leading: const Icon(Icons.camera_alt_outlined),
-                title: Text(ct('Kamera')),
+                title: Text(lt('Kamera', 'Camera', 'Камера')),
                 onTap: () => Navigator.pop(context, ImageSource.camera),
               ),
               ListTile(
                 key: const ValueKey('passport-gallery'),
                 leading: const Icon(Icons.photo_library_outlined),
-                title: Text(ct('Galereya')),
+                title: Text(lt('Galereya', 'Gallery', 'Галерея')),
                 onTap: () => Navigator.pop(context, ImageSource.gallery),
               ),
             ],
@@ -107,7 +119,16 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
         setState(() => _passports[petId] = base64Encode(bytes));
       }
     } catch (_) {
-      if (mounted) cNotice(context, 'Rasm olinmadi. Qayta urinib ko‘ring.');
+      if (mounted) {
+        cNotice(
+          context,
+          lt(
+            'Rasm olinmadi. Qayta urinib ko‘ring.',
+            'Could not get the photo. Please try again.',
+            'Не удалось получить фото. Повторите попытку.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _pickingPhoto = false);
     }
@@ -142,20 +163,38 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
       cNotice(
         context,
         widget.sitter['service'] == 1
-            ? 'Enaga band yoki 3 tadan ortiq hayvon tanlangan. Sanalar va hayvonlar sonini tekshiring.'
-            : 'Bo‘sh joy: $available ta. Hayvonlar sonini yoki sanalarni o‘zgartiring.',
+            ? lt(
+                'Enaga band yoki 3 tadan ortiq hayvon tanlangan. Sanalar va hayvonlar sonini tekshiring.',
+                'The sitter is busy or more than 3 pets are selected. Check the dates and number of pets.',
+                'Няня занята или выбрано больше 3 питомцев. Проверьте даты и количество питомцев.',
+              )
+            : lt(
+                'Bo‘sh joy: $available ta. Hayvonlar sonini yoki sanalarni o‘zgartiring.',
+                'Free places: $available. Change the number of pets or the dates.',
+                'Свободных мест: $available. Измените количество питомцев или даты.',
+              ),
       );
       if (_step > 1) setState(() => _step = 1);
       return;
     }
     if (_step == 0 && pets.isEmpty) {
-      cNotice(context, 'Hayvonni tanlang.');
+      cNotice(
+        context,
+        lt('Hayvonni tanlang.', 'Choose a pet.', 'Выберите питомца.'),
+      );
       return;
     }
     if (_step == 1 &&
         (_dates == null ||
             (widget.sitter['service'] == 1 && _address == null))) {
-      cNotice(context, 'Sanalar va manzilni tanlang.');
+      cNotice(
+        context,
+        lt(
+          'Sanalar va manzilni tanlang.',
+          'Choose the dates and address.',
+          'Выберите даты и адрес.',
+        ),
+      );
       return;
     }
     if (_step < 3) {
@@ -221,7 +260,7 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
         title: [
           'Hayvonni tanlang',
           'Parvarish sanalari',
-          'Hayvon pasporti',
+          lt('Hayvon pasporti', 'Pet passport', 'Паспорт питомца'),
           'Buyurtmani tekshiring',
         ][_step],
         bottom: Column(
@@ -257,18 +296,38 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: cText(
-                  'Buyurtma boshlanishi: ${shortDate(_dates!.start.toIso8601String())}',
+                  lt(
+                    'Buyurtma boshlanishi: ${shortDate(_dates!.start.toIso8601String())}',
+                    'Booking starts: ${shortDate(_dates!.start.toIso8601String())}',
+                    'Начало заказа: ${shortDate(_dates!.start.toIso8601String())}',
+                  ),
                   bold: true,
                 ),
               ),
             if (_dates != null)
-              cButton('Sanalarni o‘zgartirish', _datesPick, secondary: true),
+              cButton(
+                lt('Sanalarni o‘zgartirish', 'Change dates', 'Изменить даты'),
+                _datesPick,
+                secondary: true,
+              ),
             cText(
               widget.sitter['service'] == 2
-                  ? 'Faqat bitta hayvonni tanlang.'
+                  ? lt(
+                      'Faqat bitta hayvonni tanlang.',
+                      'Select only one pet.',
+                      'Выберите только одного питомца.',
+                    )
                   : widget.sitter['service'] == 1
-                  ? 'Uyingizga chaqirish uchun 3 tagacha hayvon tanlang. Narx har bir hayvon uchun hisoblanadi.'
-                  : 'Bo‘sh joylar sonigacha hayvon tanlang. Narx har bir hayvon uchun hisoblanadi.',
+                  ? lt(
+                      'Uyingizga chaqirish uchun 3 tagacha hayvon tanlang. Narx har bir hayvon uchun hisoblanadi.',
+                      'For a home visit, select up to 3 pets. The price is per pet.',
+                      'Для визита на дом выберите до 3 питомцев. Цена указана за каждого.',
+                    )
+                  : lt(
+                      'Bo‘sh joylar sonigacha hayvon tanlang. Narx har bir hayvon uchun hisoblanadi.',
+                      'Select as many pets as there are free places. The price is per pet.',
+                      'Выберите питомцев по числу свободных мест. Цена указана за каждого.',
+                    ),
               size: 13,
             ),
             const SizedBox(height: 12),
@@ -368,16 +427,28 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
                   const SizedBox(height: 16),
                   cText(
                     _dates == null
-                        ? 'Boshlanish va tugash kunini tanlang'
+                        ? lt(
+                            'Boshlanish va tugash kunini tanlang',
+                            'Choose the start and end dates',
+                            'Выберите даты начала и окончания',
+                          )
                         : '${shortDate(_dates!.start.toIso8601String())} — ${shortDate(_dates!.end.toIso8601String())}',
                     bold: true,
                   ),
                   cButton(
-                    'Sanalarni tanlash',
+                    lt('Sanalarni tanlash', 'Choose dates', 'Выбрать даты'),
                     _datesPick,
                     id: 'pickBookingDates',
                   ),
-                  if (_dates != null) cText('Jami $days kun', bold: true),
+                  if (_dates != null)
+                    cText(
+                      lt(
+                        'Jami $days kun',
+                        'Total days: $days',
+                        'Всего дней: $days',
+                      ),
+                      bold: true,
+                    ),
                 ],
               ),
             ),
@@ -387,26 +458,43 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
                   children: [
                     cRow(
                       Icons.location_on_outlined,
-                      _address?['address'] ?? 'Mijozning uy manzili',
+                      _address?['address'] ??
+                          lt(
+                            'Mijozning uy manzili',
+                            'Client’s home address',
+                            'Домашний адрес клиента',
+                          ),
                     ),
-                    cButton('Manzilni tanlang', () async {
-                      final value = await pickCareLocation(
-                        context,
-                        _address == null
-                            ? null
-                            : CareLocation.fromJson(_address!),
-                      );
-                      if (value != null && mounted) {
-                        setState(() => _address = value.toJson());
-                      }
-                    }, secondary: true),
+                    cButton(
+                      lt(
+                        'Manzilni tanlang',
+                        'Choose address',
+                        'Выберите адрес',
+                      ),
+                      () async {
+                        final value = await pickCareLocation(
+                          context,
+                          _address == null
+                              ? null
+                              : CareLocation.fromJson(_address!),
+                        );
+                        if (value != null && mounted) {
+                          setState(() => _address = value.toJson());
+                        }
+                      },
+                      secondary: true,
+                    ),
                   ],
                 ),
               ),
           ],
           if (_step == 2) ...[
             cText(
-              'Pasport rasmi ixtiyoriy. Rasm qo‘shmasdan ham davom etishingiz mumkin.',
+              lt(
+                'Pasport rasmi ixtiyoriy. Rasm qo‘shmasdan ham davom etishingiz mumkin.',
+                'The passport photo is optional. You can continue without it.',
+                'Фото паспорта необязательно. Можно продолжить без него.',
+              ),
               size: 14,
             ),
             const SizedBox(height: 16),
@@ -429,14 +517,25 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
                       ],
                     ),
                     const SizedBox(height: 16),
-                    cText('Hayvon pasporti (ixtiyoriy)', bold: true),
+                    cText(
+                      lt(
+                        'Hayvon pasporti (ixtiyoriy)',
+                        'Pet passport (optional)',
+                        'Паспорт питомца (необязательно)',
+                      ),
+                      bold: true,
+                    ),
                     if (_passports[p['id']] != null) ...[
                       const SizedBox(height: 12),
                       CustomerPassportPhoto(photo: _passports[p['id']]!),
                     ],
                     cButton(
                       _passports[p['id']] == null
-                          ? 'Pasport rasmini qo‘shish'
+                          ? lt(
+                              'Pasport rasmini qo‘shish',
+                              'Add passport photo',
+                              'Добавить фото паспорта',
+                            )
                           : 'Rasmni almashtirish',
                       _pickingPhoto ? null : () => _pickPassport(p['id']),
                       secondary: true,
@@ -448,7 +547,13 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
                         onPressed: _pickingPhoto
                             ? null
                             : () => setState(() => _passports.remove(p['id'])),
-                        child: Text(ct('Rasmni olib tashlash')),
+                        child: Text(
+                          lt(
+                            'Rasmni olib tashlash',
+                            'Remove photo',
+                            'Удалить фото',
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -496,19 +601,36 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
                   ),
                   cRow(
                     Icons.location_on_outlined,
-                    _address?['address'] ?? 'Toshkent, Oybek ko‘chasi, 12',
+                    _address?['address'] ??
+                        lt(
+                          'Toshkent, Oybek ko‘chasi, 12',
+                          '12 Oybek Street, Tashkent',
+                          'Ташкент, ул. Ойбек, 12',
+                        ),
                   ),
                   cRow(
                     Icons.videocam_outlined,
-                    'Enaga har kuni 2 ta video yuborishi shart: ertalab 06:00–12:00 va kechqurun 18:00–00:00.',
+                    lt(
+                      'Enaga har kuni 2 ta video yuborishi shart: ertalab 06:00–12:00 va kechqurun 18:00–00:00.',
+                      'The sitter must send 2 videos a day: morning 06:00–12:00 and evening 18:00–00:00.',
+                      'Няня обязана присылать 2 видео в день: утром 06:00–12:00 и вечером 18:00–00:00.',
+                    ),
                   ),
                   const Divider(),
                   cText(
-                    '${priceText(widget.sitter['price'])} so‘m × ${pets.length} hayvon × $days kun',
+                    lt(
+                      '${priceText(widget.sitter['price'])} so‘m × ${pets.length} hayvon × $days kun',
+                      '${priceText(widget.sitter['price'])} UZS × ${pets.length} pets × $days days',
+                      '${priceText(widget.sitter['price'])} сум × ${pets.length} пит. × $days дн.',
+                    ),
                   ),
                   const SizedBox(height: 10),
                   cText(
-                    'Jami ${priceText(widget.sitter['price'] * pets.length * days)} so‘m',
+                    lt(
+                      'Jami ${priceText(widget.sitter['price'] * pets.length * days)} so‘m',
+                      'Total ${priceText(widget.sitter['price'] * pets.length * days)} UZS',
+                      'Итого ${priceText(widget.sitter['price'] * pets.length * days)} сум',
+                    ),
                     size: 23,
                     bold: true,
                   ),
@@ -516,7 +638,11 @@ class _CustomerBookingFormState extends State<CustomerBookingForm> {
               ),
             ),
             cText(
-              'So‘rov enaga tasdiqlaganidan keyin qabul qilinadi.',
+              lt(
+                'So‘rov enaga tasdiqlaganidan keyin qabul qilinadi.',
+                'The request is accepted once the sitter confirms it.',
+                'Заявка принимается после подтверждения няней.',
+              ),
               size: 13,
             ),
             cText(
@@ -550,13 +676,36 @@ class CustomerBookingSuccess extends StatelessWidget {
       Image.asset('assets/images/service_cat.png', height: 160),
       const Icon(Icons.check_circle_outline, color: listingGold, size: 64),
       const SizedBox(height: 18),
-      Center(child: cText('So‘rovingiz yuborildi', size: 24, bold: true)),
+      Center(
+        child: cText(
+          lt(
+            'So‘rovingiz yuborildi',
+            'Your request has been sent',
+            'Ваша заявка отправлена',
+          ),
+          size: 24,
+          bold: true,
+        ),
+      ),
       const SizedBox(height: 10),
-      Center(child: cText('Enaga javobini kuting.')),
+      Center(
+        child: cText(
+          lt(
+            'Enaga javobini kuting.',
+            'Wait for the sitter’s reply.',
+            'Дождитесь ответа няни.',
+          ),
+        ),
+      ),
       const SizedBox(height: 24),
-      cCard(cRow(Icons.schedule, 'Kutilmoqda · $id')),
+      cCard(
+        cRow(
+          Icons.schedule,
+          lt('Kutilmoqda · $id', 'Pending · $id', 'Ожидается · $id'),
+        ),
+      ),
       cButton(
-        'Buyurtmani ko‘rish',
+        lt('Buyurtmani ko‘rish', 'View booking', 'Посмотреть заказ'),
         () => Navigator.of(context).pushReplacement(
           MaterialPageRoute(
             builder: (_) => CustomerBookingDetail(store: store, id: id),
@@ -564,7 +713,7 @@ class CustomerBookingSuccess extends StatelessWidget {
         ),
       ),
       cButton(
-        'Bosh sahifaga',
+        lt('Bosh sahifaga', 'Back to home', 'На главную'),
         () => Navigator.of(context).popUntil((route) => route.isFirst),
         secondary: true,
       ),

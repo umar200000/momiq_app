@@ -135,6 +135,23 @@ const _translations = <String, List<String>>{
     'Could not open the photo. Check camera or gallery access and try again.',
     'Не удалось открыть фото. Проверьте доступ к камере или галерее и повторите попытку.',
   ],
+  '9 xonali telefon raqamini kiriting': [
+    'Enter a 9-digit phone number',
+    'Введите 9-значный номер телефона',
+  ],
+  '6 xonali kodni to‘liq kiriting': [
+    'Enter the full 6-digit code',
+    'Введите 6-значный код полностью',
+  ],
+  'Kod noto‘g‘ri. Qayta urinib ko‘ring.': [
+    'Incorrect code. Please try again.',
+    'Неверный код. Попробуйте ещё раз.',
+  ],
+  'Tasdiqlash': ['Verify', 'Подтвердить'],
+  'MyID xizmati hali ulanmagan.': [
+    'MyID is not connected yet.',
+    'Сервис MyID пока не подключён.',
+  ],
   'otpDescription': [
     '6-digit code sent to {phone}',
     '6-значный код, отправленный на {phone}',

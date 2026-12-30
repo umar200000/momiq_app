@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../localization/app_language.dart';
+
 /// Keeps the action's dimensions stable while a request is in flight.
 class ButtonProgress extends StatelessWidget {
   const ButtonProgress({super.key, required this.loading, required this.child});
@@ -14,12 +16,12 @@ class ButtonProgress extends StatelessWidget {
         child: Opacity(opacity: loading ? 0 : 1, child: child),
       ),
       if (loading)
-        const SizedBox(
+        SizedBox(
           width: 22,
           height: 22,
           child: CircularProgressIndicator(
             strokeWidth: 2.5,
-            semanticsLabel: 'Yuklanmoqda',
+            semanticsLabel: lt('Yuklanmoqda', 'Loading', 'Загрузка'),
           ),
         ),
     ],

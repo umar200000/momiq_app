@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../../core/localization/app_language.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/brand_typography.dart';
 import '../../../../core/utils/responsive.dart';
@@ -131,7 +132,11 @@ class _SplashPageState extends State<SplashPage> {
                     ),
                     const SizedBox(height: 17), // .subtitle margin-top
                     Text(
-                      "Do'stingiz\nishonchli qo'llarda.",
+                      lt(
+                        "Do'stingiz\nishonchli qo'llarda.",
+                        'Your friend is\nin safe hands.',
+                        'Ваш друг\nв надёжных руках.',
+                      ),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: 'Quicksand',

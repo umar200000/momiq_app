@@ -206,7 +206,11 @@ class CustomerAvailability extends StatelessWidget {
             cText(
               free == 0
                   ? 'To‘liq band · bo‘sh joy yo‘q'
-                  : 'Bo‘sh · $free ta joy mavjud',
+                  : lt(
+                      'Bo‘sh · $free ta joy mavjud',
+                      'Free · $free place${free == 1 ? '' : 's'} available',
+                      'Свободно мест: $free',
+                    ),
               bold: true,
               color: color,
               size: 14,
@@ -230,13 +234,25 @@ class CustomerAvailability extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             cText(
-              'Jami $capacity ta joy · $occupied ta band · $free ta bo‘sh',
+              lt(
+                'Jami $capacity ta joy · $occupied ta band · $free ta bo‘sh',
+                'Places: $capacity total · $occupied taken · $free free',
+                'Мест: $capacity · занято: $occupied · свободно: $free',
+              ),
               size: 12,
             ),
             if (sitter['service'] == 2)
               cText('Shaxsiy enaga faqat 1 ta hayvon qabul qiladi.', size: 12),
             if (selected != null)
-              cText('Tanlandi: $selected / $free ta', bold: true, size: 13),
+              cText(
+                lt(
+                  'Tanlandi: $selected / $free ta',
+                  'Selected: $selected / $free',
+                  'Выбрано: $selected / $free',
+                ),
+                bold: true,
+                size: 13,
+              ),
           ],
         ),
       );

@@ -218,7 +218,7 @@ class OtherSitters extends StatelessWidget {
                         children: [
                           cText('${s['name']}', bold: true, size: 15),
                           cText(
-                            '${priceText(s['price'])} so‘m / kun',
+                            '${priceText(s['price'])} ${lt('so‘m / kun', 'UZS / day', 'сум / день')}',
                             size: 12,
                           ),
                         ],

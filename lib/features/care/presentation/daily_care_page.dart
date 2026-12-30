@@ -87,7 +87,15 @@ class _DailyCarePageState extends State<DailyCarePage>
         });
       }
     } catch (_) {
-      if (mounted) _notice('Vazifalarni yuklab bo‘lmadi. Qayta ochib ko‘ring.');
+      if (mounted) {
+        _notice(
+          lt(
+            'Vazifalarni yuklab bo‘lmadi. Qayta ochib ko‘ring.',
+            'Could not load tasks. Please reopen.',
+            'Не удалось загрузить задачи. Откройте снова.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -122,7 +130,15 @@ class _DailyCarePageState extends State<DailyCarePage>
       }
       await _persist(next);
     } catch (_) {
-      if (mounted) _notice('Saqlanmadi. Qayta urinib ko‘ring.');
+      if (mounted) {
+        _notice(
+          lt(
+            'Saqlanmadi. Qayta urinib ko‘ring.',
+            'Could not save. Retry.',
+            'Не удалось сохранить. Повторите.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -135,8 +151,16 @@ class _DailyCarePageState extends State<DailyCarePage>
     if (!videoTime(morning)) {
       _notice(
         morning
-            ? 'Video 06:00–12:00 oralig‘ida qo‘shiladi.'
-            : 'Video 18:00–00:00 oralig‘ida qo‘shiladi.',
+            ? lt(
+                'Video 06:00–12:00 oralig‘ida qo‘shiladi.',
+                'Videos can be added from 06:00 to 12:00.',
+                'Видео можно добавить с 06:00 до 12:00.',
+              )
+            : lt(
+                'Video 18:00–00:00 oralig‘ida qo‘shiladi.',
+                'Videos can be added from 18:00 to 00:00.',
+                'Видео можно добавить с 18:00 до 00:00.',
+              ),
       );
       return;
     }
@@ -148,12 +172,18 @@ class _DailyCarePageState extends State<DailyCarePage>
           children: [
             ListTile(
               leading: const Icon(Icons.videocam_outlined),
-              title: const Text('Video olish'),
+              title: Text(lt('Video olish', 'Record a video', 'Снять видео')),
               onTap: () => Navigator.pop(context, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(Icons.video_library_outlined),
-              title: const Text('Galereyadan tanlash'),
+              title: Text(
+                lt(
+                  'Galereyadan tanlash',
+                  'Choose from gallery',
+                  'Выбрать из галереи',
+                ),
+              ),
               onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
           ],
@@ -172,7 +202,13 @@ class _DailyCarePageState extends State<DailyCarePage>
       );
       if (video == null || !mounted) return;
       if (dateKey(_now) != day || !videoTime(morning)) {
-        _notice('Video uchun belgilangan vaqt tugadi.');
+        _notice(
+          lt(
+            'Video uchun belgilangan vaqt tugadi.',
+            'The time window for this video has ended.',
+            'Время для этого видео истекло.',
+          ),
+        );
         return;
       }
       final directory = await getApplicationSupportDirectory();
@@ -192,11 +228,25 @@ class _DailyCarePageState extends State<DailyCarePage>
       };
       await _persist(next);
       stored = null;
-      if (mounted) _notice('Video qurilmaga saqlandi.');
+      if (mounted) {
+        _notice(
+          lt(
+            'Video qurilmaga saqlandi.',
+            'Video saved on this device.',
+            'Видео сохранено на устройстве.',
+          ),
+        );
+      }
     } catch (_) {
       if (stored != null && await stored.exists()) await stored.delete();
       if (mounted) {
-        _notice('Video saqlanmadi. Ruxsatlarni tekshirib, qayta urining.');
+        _notice(
+          lt(
+            'Video saqlanmadi. Ruxsatlarni tekshirib, qayta urining.',
+            'Video not saved. Check permissions and retry.',
+            'Видео не сохранено. Проверьте разрешения и повторите.',
+          ),
+        );
       }
     } finally {
       if (mounted) {
@@ -287,7 +337,9 @@ class _DailyCarePageState extends State<DailyCarePage>
         children: [
           heading(
             morning ? Icons.wb_sunny_outlined : Icons.nightlight_outlined,
-            morning ? 'Ertalabki video' : 'Kechki video',
+            morning
+                ? lt('Ertalabki video', 'Morning video', 'Утреннее видео')
+                : lt('Kechki video', 'Evening video', 'Вечернее видео'),
           ),
           Padding(
             padding: const EdgeInsets.only(left: 52, top: 4, bottom: 14),
@@ -319,8 +371,16 @@ class _DailyCarePageState extends State<DailyCarePage>
                 const SizedBox(height: 8),
                 label(
                   saved == null
-                      ? 'Video hali qo‘shilmagan'
-                      : 'Qurilmaga saqlandi',
+                      ? lt(
+                          'Video hali qo‘shilmagan',
+                          'No video yet',
+                          'Видео ещё не добавлено',
+                        )
+                      : lt(
+                          'Qurilmaga saqlandi',
+                          'Saved on this device',
+                          'Сохранено на устройстве',
+                        ),
                   size: 13,
                 ),
               ],
@@ -334,7 +394,9 @@ class _DailyCarePageState extends State<DailyCarePage>
                 key: ValueKey(morning ? 'video-am' : 'video-pm'),
                 onPressed: _busy ? null : () => _video(morning),
                 icon: const Icon(Icons.video_call_outlined),
-                label: const Text('Video qo‘shish'),
+                label: Text(
+                  lt('Video qo‘shish', 'Add video', 'Добавить видео'),
+                ),
                 style: FilledButton.styleFrom(
                   backgroundColor: listingGold,
                   foregroundColor: Colors.white,
@@ -358,19 +420,31 @@ class _DailyCarePageState extends State<DailyCarePage>
       backgroundColor: listingBackground,
       foregroundColor: AppColors.chocolate,
       centerTitle: true,
-      title: label('Bugungi parvarish', size: 21, bold: true),
+      title: label(
+        lt('Bugungi parvarish', 'Today’s care', 'Уход сегодня'),
+        size: 21,
+        bold: true,
+      ),
     ),
     body: _loading
         ? const Center(child: CircularProgressIndicator())
         : widget.pets.isEmpty
-        ? Center(child: label('Hozircha parvarishdagi hayvonlar yo‘q'))
+        ? Center(
+            child: label(
+              lt(
+                'Hozircha parvarishdagi hayvonlar yo‘q',
+                'No pets in care yet',
+                'Пока нет питомцев на передержке',
+              ),
+            ),
+          )
         : SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
               children: [
                 Center(
                   child: label(
-                    '${_now.day}.${_now.month.toString().padLeft(2, '0')}.${_now.year} · Bugun',
+                    '${_now.day}.${_now.month.toString().padLeft(2, '0')}.${_now.year} · ${lt('Bugun', 'Today', 'Сегодня')}',
                     color: AppColors.brown,
                   ),
                 ),
@@ -418,7 +492,9 @@ class _DailyCarePageState extends State<DailyCarePage>
                                     children: [
                                       label(p.name, bold: true),
                                       label(
-                                        p.cat ? 'Mushuk' : 'It',
+                                        p.cat
+                                            ? lt('Mushuk', 'Cat', 'Кошка')
+                                            : lt('It', 'Dog', 'Собака'),
                                         size: 12,
                                         color: AppColors.brown,
                                       ),
@@ -438,12 +514,23 @@ class _DailyCarePageState extends State<DailyCarePage>
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      label('${pet.name} uchun bugungi vazifalar', bold: true),
+                      label(
+                        lt(
+                          '${pet.name} uchun bugungi vazifalar',
+                          'Today’s tasks for ${pet.name}',
+                          'Задачи на сегодня: ${pet.name}',
+                        ),
+                        bold: true,
+                      ),
                       const SizedBox(height: 8),
                       Align(
                         alignment: Alignment.centerRight,
                         child: label(
-                          '${completed(pet)} / ${total(pet)} bajarildi',
+                          lt(
+                            '${completed(pet)} / ${total(pet)} bajarildi',
+                            '${completed(pet)} / ${total(pet)} done',
+                            'Выполнено: ${completed(pet)} / ${total(pet)}',
+                          ),
                           size: 13,
                         ),
                       ),
@@ -464,10 +551,17 @@ class _DailyCarePageState extends State<DailyCarePage>
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      heading(Icons.rice_bowl_outlined, 'Ovqatlantirish'),
+                      heading(
+                        Icons.rice_bowl_outlined,
+                        lt('Ovqatlantirish', 'Feeding', 'Кормление'),
+                      ),
                       const SizedBox(height: 8),
                       label(
-                        'Mijoz belgilagan: kuniga ${pet.meals.length} mahal',
+                        lt(
+                          'Mijoz belgilagan: kuniga ${pet.meals.length} mahal',
+                          'Set by the client: ${pet.meals.length} meals a day',
+                          'Задано клиентом: кормлений в день — ${pet.meals.length}',
+                        ),
                         size: 12,
                         color: AppColors.brown,
                       ),
@@ -475,7 +569,11 @@ class _DailyCarePageState extends State<DailyCarePage>
                       for (var i = 0; i < pet.meals.length; i++)
                         task(
                           'meal-$i',
-                          ['Ertalabki ovqat', 'Tushlik', 'Kechki ovqat'][i % 3],
+                          [
+                            lt('Ertalabki ovqat', 'Breakfast', 'Завтрак'),
+                            lt('Tushlik', 'Lunch', 'Обед'),
+                            lt('Kechki ovqat', 'Dinner', 'Ужин'),
+                          ][i % 3],
                           pet.meals[i],
                         ),
                     ],
@@ -485,11 +583,22 @@ class _DailyCarePageState extends State<DailyCarePage>
                   card(
                     Column(
                       children: [
-                        heading(Icons.medication_outlined, 'Dori berish'),
+                        heading(
+                          Icons.medication_outlined,
+                          lt('Dori berish', 'Medication', 'Лекарство'),
+                        ),
                         task(
                           'medicine',
-                          'Ertalabki dori',
-                          '09:00 · Mijoz ko‘rsatmasi bo‘yicha',
+                          lt(
+                            'Ertalabki dori',
+                            'Morning medicine',
+                            'Утреннее лекарство',
+                          ),
+                          lt(
+                            '09:00 · Mijoz ko‘rsatmasi bo‘yicha',
+                            '09:00 · As instructed by the client',
+                            '09:00 · По указаниям клиента',
+                          ),
                         ),
                       ],
                     ),
@@ -498,8 +607,23 @@ class _DailyCarePageState extends State<DailyCarePage>
                   card(
                     Column(
                       children: [
-                        heading(Icons.pets_outlined, 'Sayr'),
-                        task('walk', 'Kechki sayr', '18:00 · 20 daqiqa'),
+                        heading(
+                          Icons.pets_outlined,
+                          lt('Sayr', 'Walk', 'Прогулка'),
+                        ),
+                        task(
+                          'walk',
+                          lt(
+                            'Kechki sayr',
+                            'Evening walk',
+                            'Вечерняя прогулка',
+                          ),
+                          lt(
+                            '18:00 · 20 daqiqa',
+                            '18:00 · 20 minutes',
+                            '18:00 · 20 минут',
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -507,16 +631,28 @@ class _DailyCarePageState extends State<DailyCarePage>
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      label('Video hisobotlar', size: 21, bold: true),
+                      label(
+                        lt('Video hisobotlar', 'Video reports', 'Видеоотчёты'),
+                        size: 21,
+                        bold: true,
+                      ),
                       const SizedBox(height: 8),
                       label(
-                        'Kuniga 2 ta · Majburiy',
+                        lt(
+                          'Kuniga 2 ta · Majburiy',
+                          '2 per day · Required',
+                          '2 в день · Обязательно',
+                        ),
                         color: listingGold,
                         bold: true,
                       ),
                       const SizedBox(height: 8),
                       label(
-                        'Har bir hayvon uchun alohida video qo‘shing.',
+                        lt(
+                          'Har bir hayvon uchun alohida video qo‘shing.',
+                          'Add a separate video for each pet.',
+                          'Добавьте отдельное видео для каждого питомца.',
+                        ),
                         size: 13,
                         color: AppColors.brown,
                       ),
@@ -524,7 +660,11 @@ class _DailyCarePageState extends State<DailyCarePage>
                       videoCard(false),
                       const SizedBox(height: 14),
                       label(
-                        'Video saqlangach, vazifa avtomatik belgilanadi. Hozircha videolar faqat shu qurilmada saqlanadi.',
+                        lt(
+                          'Video saqlangach, vazifa avtomatik belgilanadi. Hozircha videolar faqat shu qurilmada saqlanadi.',
+                          'Once a video is saved, the task is checked off automatically. For now, videos are stored only on this device.',
+                          'После сохранения видео задача отмечается автоматически. Пока видео хранятся только на этом устройстве.',
+                        ),
                         size: 12,
                         color: AppColors.brown,
                       ),
@@ -546,7 +686,11 @@ class _DailyCarePageState extends State<DailyCarePage>
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     label(
-                                      '${p.name}: ${completed(p)} / ${total(p)} bajarildi',
+                                      lt(
+                                        '${p.name}: ${completed(p)} / ${total(p)} bajarildi',
+                                        '${p.name}: ${completed(p)} / ${total(p)} done',
+                                        '${p.name}: выполнено ${completed(p)} / ${total(p)}',
+                                      ),
                                       size: 13,
                                     ),
                                     const SizedBox(height: 8),

@@ -139,7 +139,7 @@ class _CustomerOrdersState extends State<CustomerOrders> {
                     '${shortDate(b['from'])} — ${shortDate(b['to'])}',
                   ),
                   cText(
-                    '${priceText(bookingTotal(b))} so‘m',
+                    '${priceText(bookingTotal(b))} ${lt('so‘m', 'UZS', 'сум')}',
                     size: 19,
                     bold: true,
                   ),
@@ -287,7 +287,11 @@ class CustomerBookingDetail extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     cText(
-                      '${customerPetName(pet)} · Hayvon pasporti',
+                      lt(
+                        '${customerPetName(pet)} · Hayvon pasporti',
+                        '${customerPetName(pet)} · Pet passport',
+                        '${customerPetName(pet)} · Паспорт питомца',
+                      ),
                       bold: true,
                     ),
                     const SizedBox(height: 12),
@@ -300,11 +304,19 @@ class CustomerBookingDetail extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 cText(
-                  '${priceText(b['price'])} so‘m × ${bookingPets(b).length} hayvon / kun',
+                  lt(
+                    '${priceText(b['price'])} so‘m × ${bookingPets(b).length} hayvon / kun',
+                    '${priceText(b['price'])} UZS × ${bookingPets(b).length} pets / day',
+                    '${priceText(b['price'])} сум × ${bookingPets(b).length} пит. / день',
+                  ),
                 ),
                 const SizedBox(height: 8),
                 cText(
-                  'Jami ${priceText(bookingTotal(b))} so‘m',
+                  lt(
+                    'Jami ${priceText(bookingTotal(b))} so‘m',
+                    'Total ${priceText(bookingTotal(b))} UZS',
+                    'Итого ${priceText(bookingTotal(b))} сум',
+                  ),
                   size: 23,
                   bold: true,
                 ),
@@ -313,7 +325,9 @@ class CustomerBookingDetail extends StatelessWidget {
           ),
           if (b['status'] == 'completed')
             cButton(
-              b['review'] == null ? 'Baho va fikr' : 'Fikrni tahrirlash',
+              b['review'] == null
+                  ? 'Baho va fikr'
+                  : lt('Fikrni tahrirlash', 'Edit review', 'Изменить отзыв'),
               () =>
                   cPush(context, CustomerReviewPage(store: store, booking: b)),
             ),
@@ -501,7 +515,13 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
       if (mounted) {
         cNotice(
           context,
-          e is CustomerApiException ? e.message : 'Fikr saqlanmadi.',
+          e is CustomerApiException
+              ? e.message
+              : lt(
+                  'Fikr saqlanmadi.',
+                  'The review was not saved.',
+                  'Отзыв не сохранён.',
+                ),
         );
       }
     } finally {
@@ -556,7 +576,15 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
     ),
     children: [
       cCard(cRow(Icons.person_outline, bookingSitterName(widget.booking))),
-      cText('Parvarish qanday o‘tdi?', size: 23, bold: true),
+      cText(
+        lt(
+          'Parvarish qanday o‘tdi?',
+          'How did the care go?',
+          'Как прошёл уход?',
+        ),
+        size: 23,
+        bold: true,
+      ),
       const SizedBox(height: 20),
       Row(
         children: [
@@ -610,7 +638,16 @@ class _CustomerReviewPageState extends State<CustomerReviewPage> {
         ],
       ),
       const SizedBox(height: 18),
-      cField(_text, 'Fikringiz (ixtiyoriy)', lines: 5, id: 'reviewText'),
+      cField(
+        _text,
+        lt(
+          'Fikringiz (ixtiyoriy)',
+          'Your review (optional)',
+          'Ваш отзыв (необязательно)',
+        ),
+        lines: 5,
+        id: 'reviewText',
+      ),
     ],
   );
 }
@@ -647,7 +684,12 @@ class _CustomerCareReportState extends State<CustomerCareReport> {
     final meals = List<String>.from(ins['meals'] ?? const <String>[]);
     final rows = <(IconData, String, String, bool)>[
       for (var i = 0; i < meals.length; i++)
-        (Icons.restaurant_outlined, '${i + 1}-ovqat', meals[i], false),
+        (
+          Icons.restaurant_outlined,
+          lt('${i + 1}-ovqat', 'Meal ${i + 1}', 'Кормление ${i + 1}'),
+          meals[i],
+          false,
+        ),
       if (ins['medicine'] == true)
         (Icons.medication_outlined, 'Dori berish', ins['medicineTime'], false),
       if (ins['walk'] == true)
@@ -707,7 +749,14 @@ class _CustomerCareReportState extends State<CustomerCareReport> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              cText('$complete / ${rows.length + 2} bajarildi', bold: true),
+              cText(
+                lt(
+                  '$complete / ${rows.length + 2} bajarildi',
+                  '$complete / ${rows.length + 2} done',
+                  'Выполнено $complete / ${rows.length + 2}',
+                ),
+                bold: true,
+              ),
               const SizedBox(height: 12),
               LinearProgressIndicator(
                 value: complete / (rows.length + 2),
@@ -731,7 +780,12 @@ class _CustomerCareReportState extends State<CustomerCareReport> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       cText(r.$2, bold: true),
-                      cText(r.$4 ? 'Bajarildi' : 'Kutilmoqda', size: 12),
+                      cText(
+                        r.$4
+                            ? lt('Bajarildi', 'Done', 'Выполнено')
+                            : 'Kutilmoqda',
+                        size: 12,
+                      ),
                     ],
                   ),
                 ),
@@ -748,7 +802,9 @@ class _CustomerCareReportState extends State<CustomerCareReport> {
               children: [
                 cRow(
                   morning ? Icons.wb_sunny_outlined : Icons.nightlight_outlined,
-                  morning ? 'Ertalabki video' : 'Kechki video',
+                  morning
+                      ? lt('Ertalabki video', 'Morning video', 'Утреннее видео')
+                      : lt('Kechki video', 'Evening video', 'Вечернее видео'),
                 ),
                 cText(morning ? '06:00–12:00' : '18:00–00:00', size: 13),
                 const SizedBox(height: 14),
@@ -767,14 +823,28 @@ class _CustomerCareReportState extends State<CustomerCareReport> {
                         color: listingGold,
                       ),
                       const SizedBox(height: 8),
-                      cText('Hali yuborilmagan', size: 13),
+                      cText(
+                        lt(
+                          'Hali yuborilmagan',
+                          'Not sent yet',
+                          'Ещё не отправлено',
+                        ),
+                        size: 13,
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-        cText('Hisobotlar xizmati hali ulanmagan.', size: 12),
+        cText(
+          lt(
+            'Hisobotlar xizmati hali ulanmagan.',
+            'Reports are not connected yet.',
+            'Отчёты пока не подключены.',
+          ),
+          size: 12,
+        ),
       ],
     );
   }
@@ -843,7 +913,7 @@ class _CustomerChatListState extends State<CustomerChatList> {
           child: MomiqEmptyState(
             key: const ValueKey('emptyCustomerChats'),
             art: 'empty_chat',
-            title: ct('Hali suhbat yo‘q'),
+            title: lt('Hali suhbat yo‘q', 'No chats yet', 'Чатов пока нет'),
             message: lt(
               'Enaga buyurtmangizni qabul qilgach, u bilan shu yerda yozishasiz.',
               'Once a sitter accepts your booking, you can chat with them here.',
@@ -855,13 +925,24 @@ class _CustomerChatListState extends State<CustomerChatList> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          cText('Enagalar bilan suhbatlaringiz', size: 14),
+          cText(
+            lt(
+              'Enagalar bilan suhbatlaringiz',
+              'Your chats with sitters',
+              'Ваши чаты с нянями',
+            ),
+            size: 14,
+          ),
           const SizedBox(height: 16),
           TextField(
             key: const ValueKey('customerChatSearch'),
             onChanged: (value) => setState(() => _query = value.trim()),
             decoration: InputDecoration(
-              hintText: ct('Suhbatlarni qidirish'),
+              hintText: lt(
+                'Suhbatlarni qidirish',
+                'Search chats',
+                'Поиск по чатам',
+              ),
               prefixIcon: const Icon(Icons.search_rounded, color: listingGold),
               filled: true,
               fillColor: listingSurface,
@@ -872,7 +953,15 @@ class _CustomerChatListState extends State<CustomerChatList> {
             ),
           ),
           const SizedBox(height: 22),
-          cText('Suhbatlar · ${visible.length}', bold: true, size: 17),
+          cText(
+            lt(
+              'Suhbatlar · ${visible.length}',
+              'Chats · ${visible.length}',
+              'Чаты · ${visible.length}',
+            ),
+            bold: true,
+            size: 17,
+          ),
           const SizedBox(height: 12),
           if (visible.isEmpty)
             cCard(
@@ -884,8 +973,18 @@ class _CustomerChatListState extends State<CustomerChatList> {
                     color: listingGold,
                   ),
                   const SizedBox(height: 12),
-                  cText('Suhbat topilmadi', bold: true),
-                  cText('Enaganing ismi bilan qidirib ko‘ring.', size: 13),
+                  cText(
+                    lt('Suhbat topilmadi', 'No chats found', 'Чаты не найдены'),
+                    bold: true,
+                  ),
+                  cText(
+                    lt(
+                      'Enaganing ismi bilan qidirib ko‘ring.',
+                      'Try searching by the sitter’s name.',
+                      'Попробуйте поискать по имени няни.',
+                    ),
+                    size: 13,
+                  ),
                 ],
               ),
             ),
@@ -922,8 +1021,12 @@ class _CustomerChatListState extends State<CustomerChatList> {
                             const SizedBox(height: 5),
                             Text(
                               last == null
-                                  ? ct('Suhbatni boshlash')
-                                  : '${last['mine'] == true ? 'Siz: ' : ''}${last['image'] != null ? 'Rasm' : last['text']}',
+                                  ? lt(
+                                      'Suhbatni boshlash',
+                                      'Start the chat',
+                                      'Начать чат',
+                                    )
+                                  : '${last['mine'] == true ? lt('Siz: ', 'You: ', 'Вы: ') : ''}${last['image'] != null ? lt('Rasm', 'Photo', 'Фото') : last['text']}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -979,7 +1082,11 @@ String _chatService(CJson sitter) {
   final service = sitter['service'];
   return service is int && service >= 0 && service < customerServices.length
       ? customerServices[service]
-      : 'Enaga profili mavjud emas';
+      : lt(
+          'Enaga profili mavjud emas',
+          'Sitter profile is unavailable',
+          'Профиль няни недоступен',
+        );
 }
 
 String _chatTime(String? value) {
@@ -1062,7 +1169,13 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
       if (mounted) {
         cNotice(
           context,
-          e is CustomerApiException ? e.message : 'Xabar saqlanmadi.',
+          e is CustomerApiException
+              ? e.message
+              : lt(
+                  'Xabar saqlanmadi.',
+                  'The message was not saved.',
+                  'Сообщение не сохранено.',
+                ),
         );
       }
     } finally {
@@ -1091,7 +1204,16 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
         'time': DateTime.now().toIso8601String(),
       });
     } catch (_) {
-      if (mounted) cNotice(context, 'Rasm yuborilmadi.');
+      if (mounted) {
+        cNotice(
+          context,
+          lt(
+            'Rasm yuborilmadi.',
+            'The photo was not sent.',
+            'Фото не отправлено.',
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -1146,7 +1268,7 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
               actions: [
                 TextButton(
                   onPressed: widget.store.refreshRemote,
-                  child: const Text('Qayta urinish'),
+                  child: Text(lt('Qayta urinish', 'Retry', 'Повторить')),
                 ),
               ],
             ),
@@ -1155,7 +1277,11 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
             key: const ValueKey('customerChatState'),
             child: cText(
               _open
-                  ? 'Enaga bilan suhbat'
+                  ? lt(
+                      'Enaga bilan suhbat',
+                      'Chat with the sitter',
+                      'Чат с няней',
+                    )
                   : _ended
                   ? chatEndedText()
                   : chatClosedText(),
@@ -1182,10 +1308,22 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
                               height: 100,
                             ),
                             const SizedBox(height: 16),
-                            cText('Suhbatni boshlang', size: 22, bold: true),
+                            cText(
+                              lt(
+                                'Suhbatni boshlang',
+                                'Start the chat',
+                                'Начните чат',
+                              ),
+                              size: 22,
+                              bold: true,
+                            ),
                             const SizedBox(height: 8),
                             cText(
-                              'Hayvoningiz va parvarish tafsilotlarini enaga bilan kelishib oling.',
+                              lt(
+                                'Hayvoningiz va parvarish tafsilotlarini enaga bilan kelishib oling.',
+                                'Agree on your pet and the care details with the sitter.',
+                                'Обсудите с няней питомца и детали ухода.',
+                              ),
                               size: 14,
                             ),
                           ],
@@ -1266,7 +1404,11 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
                 children: [
                   IconButton(
                     onPressed: _sending || !_open ? null : _attach,
-                    tooltip: 'Rasm yuborish',
+                    tooltip: lt(
+                      'Rasm yuborish',
+                      'Send photo',
+                      'Отправить фото',
+                    ),
                     icon: const Icon(
                       Icons.add_photo_alternate_outlined,
                       color: listingGold,
@@ -1279,8 +1421,12 @@ class _CustomerChatPageState extends State<CustomerChatPage> {
                       enabled: _open,
                       minLines: 1,
                       maxLines: 4,
-                      decoration: const InputDecoration(
-                        hintText: 'Xabar yozing...',
+                      decoration: InputDecoration(
+                        hintText: lt(
+                          'Xabar yozing...',
+                          'Write a message...',
+                          'Напишите сообщение...',
+                        ),
                         border: InputBorder.none,
                       ),
                     ),

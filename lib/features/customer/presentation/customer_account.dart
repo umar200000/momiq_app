@@ -544,7 +544,14 @@ class CustomerAddressesPage extends StatelessWidget {
                 cText(a['label'], bold: true, size: 19),
                 cRow(Icons.location_on_outlined, a['address']),
                 if ('${a['apartment']}'.isNotEmpty)
-                  cText('Xonadon ${a['apartment']}', size: 13),
+                  cText(
+                    lt(
+                      'Xonadon ${a['apartment']}',
+                      'Apartment ${a['apartment']}',
+                      'Квартира ${a['apartment']}',
+                    ),
+                    size: 13,
+                  ),
                 TextButton.icon(
                   onPressed: () => cPush(
                     context,
@@ -577,7 +584,7 @@ class CustomerAddressForm extends StatefulWidget {
 
 class _CustomerAddressFormState extends State<CustomerAddressForm> {
   late final _label = TextEditingController(
-    text: widget.address?['label'] ?? 'Uyim',
+    text: widget.address?['label'] ?? lt('Uyim', 'My home', 'Мой дом'),
   );
   late final _flat = TextEditingController(
     text: widget.address?['apartment'] ?? '',

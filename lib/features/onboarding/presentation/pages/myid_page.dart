@@ -48,8 +48,10 @@ class MyIdPage extends StatelessWidget {
                     label: context.tr('MyID orqali davom etish'),
                     onPressed: () {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('MyID xizmati hali ulanmagan.'),
+                        SnackBar(
+                          content: Text(
+                            context.tr('MyID xizmati hali ulanmagan.'),
+                          ),
                         ),
                       );
                     },

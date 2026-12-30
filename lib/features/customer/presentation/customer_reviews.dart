@@ -49,10 +49,12 @@ String customerReviewSummary(CustomerStore store, CJson sitter) {
     final count = sitter['reviews'], rating = sitter['rating'];
     return count is int && count > 0 && rating is num
         ? '${rating.toStringAsFixed(1)} ($count)'
-        : 'Hali sharh yo‘q';
+        : lt('Hali sharh yo‘q', 'No reviews yet', 'Пока нет отзывов');
   }
   final reviews = customerSitterReviews(store, sitter);
-  if (reviews.isEmpty) return 'Hali sharh yo‘q';
+  if (reviews.isEmpty) {
+    return lt('Hali sharh yo‘q', 'No reviews yet', 'Пока нет отзывов');
+  }
   final average =
       reviews.fold<double>(0, (sum, r) => sum + (r['stars'] as num)) /
       reviews.length;
@@ -70,7 +72,11 @@ class CustomerReviewsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reviews = customerSitterReviews(store, sitter);
-    if (reviews.isEmpty) return cCard(cText('Hali sharh yo‘q'));
+    if (reviews.isEmpty) {
+      return cCard(
+        cText(lt('Hali sharh yo‘q', 'No reviews yet', 'Пока нет отзывов')),
+      );
+    }
     void open() =>
         cPush(context, CustomerSitterReviewsPage(store: store, sitter: sitter));
     return cCard(

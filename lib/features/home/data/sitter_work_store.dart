@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/localization/app_language.dart';
 import '../../customer/data/customer_api.dart';
 import '../../customer/data/customer_store.dart' show CJson;
 
@@ -160,7 +161,7 @@ class SitterWorkStore extends ChangeNotifier {
       final name = '${c['first'] ?? ''} ${c['last'] ?? ''}'.trim();
       if (b['customerId'] == id && name.isNotEmpty) return name;
     }
-    return 'Mijoz';
+    return lt('Mijoz', 'Client', 'Клиент');
   }
 
   void _chat(CJson data) {

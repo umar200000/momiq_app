@@ -46,7 +46,9 @@ class CustomerApi {
     final prefs = await SharedPreferences.getInstance();
     if (!identical(active, current)) return;
     if (!await prefs.setString('momiq.api.account', jsonEncode(account))) {
-      throw StateError('Profil saqlanmadi');
+      throw StateError(
+        lt('Profil saqlanmadi', 'Profile was not saved', 'Профиль не сохранён'),
+      );
     }
   }
 
@@ -74,7 +76,13 @@ class CustomerApi {
         ) ||
         !await prefs.setString('momiq.api.token', data['token'])) {
       await clearLocal();
-      throw StateError('Sessiya saqlanmadi');
+      throw StateError(
+        lt(
+          'Sessiya saqlanmadi',
+          'Session was not saved',
+          'Сессия не сохранена',
+        ),
+      );
     }
     active = CustomerApi(data['token'], data['userId']);
     return Map<String, dynamic>.from(data['account']);
@@ -116,7 +124,13 @@ class CustomerApi {
     for (final key in prefs.getKeys().toList()) {
       if (key.startsWith('momiq.') || key.startsWith('mock.')) {
         if (!await prefs.remove(key)) {
-          throw StateError('Mahalliy ma’lumotlar tozalanmadi');
+          throw StateError(
+            lt(
+              'Mahalliy ma’lumotlar tozalanmadi',
+              'Local data was not cleared',
+              'Локальные данные не очищены',
+            ),
+          );
         }
       }
     }

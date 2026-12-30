@@ -16,7 +16,11 @@ const customerServices = [
 final customerSitters = <CJson>[];
 CJson customerSitter(String id) => customerSitters.firstWhere(
   (s) => s['id'] == id,
-  orElse: () => {'id': id, 'name': 'Enaga mavjud emas', 'unavailable': true},
+  orElse: () => {
+    'id': id,
+    'name': lt('Enaga mavjud emas', 'Sitter unavailable', 'Няня недоступна'),
+    'unavailable': true,
+  },
 );
 DateTime calendarDate(DateTime v) => DateTime(v.year, v.month, v.day);
 int careDays(DateTime from, DateTime to) =>
@@ -42,10 +46,20 @@ String customerPetType(CJson pet) =>
     pet['type'] == 'Boshqa' && '${pet['otherType'] ?? ''}'.trim().isNotEmpty
     ? pet['otherType']
     : pet['type'];
+// The built-in types are stored in Uzbek; a custom one is the owner's own text.
+String _shownPetType(CJson pet) => switch (customerPetType(pet)) {
+  'It' => lt('It', 'Dog', 'Собака'),
+  'Mushuk' => lt('Mushuk', 'Cat', 'Кошка'),
+  'Boshqa' => lt('Boshqa', 'Other', 'Другое'),
+  final type => type,
+};
 String customerPetName(CJson pet) =>
-    '${pet['name'] ?? ''}'.trim().isEmpty ? customerPetType(pet) : pet['name'];
-String customerPetDescription(CJson pet) =>
-    '${customerPetType(pet)}${'${pet['age'] ?? ''}'.isEmpty ? '' : ' · ${pet['age']} yosh'}';
+    '${pet['name'] ?? ''}'.trim().isEmpty ? _shownPetType(pet) : pet['name'];
+String customerPetDescription(CJson pet) {
+  final age = '${pet['age'] ?? ''}';
+  if (age.isEmpty) return _shownPetType(pet);
+  return '${_shownPetType(pet)} · ${lt('$age yosh', 'age $age', 'возраст: $age')}';
+}
 
 /// Process-memory only: shared across routes/stores, empty on a fresh app launch.
 class CustomerPetSession extends ChangeNotifier {
@@ -63,7 +77,13 @@ class CustomerPetSession extends ChangeNotifier {
         '${pet['photo'] ?? ''}'.isEmpty ||
         (pet['type'] == 'Boshqa' &&
             '${pet['otherType'] ?? ''}'.trim().isEmpty)) {
-      throw ArgumentError('Rasm va hayvon turini kiriting.');
+      throw ArgumentError(
+        lt(
+          'Rasm va hayvon turini kiriting.',
+          'Add a photo and the pet type.',
+          'Добавьте фото и вид питомца.',
+        ),
+      );
     }
     final i = _pets.indexWhere((p) => p['id'] == pet['id']);
     final copy = Map<String, dynamic>.from(pet);
@@ -325,9 +345,19 @@ class CustomerStore extends ChangeNotifier {
 
   Future<void> update(void Function(CJson next) change) async {
     if (_disposed || _sessionVersion != CustomerApi.sessionVersion) {
-      throw StateError('Sessiya tugagan');
+      throw StateError(
+        lt('Sessiya tugagan', 'Your session has ended', 'Сессия завершена'),
+      );
     }
-    if (busy) throw StateError('Saqlanmoqda. Biroz kuting.');
+    if (busy) {
+      throw StateError(
+        lt(
+          'Saqlanmoqda. Biroz kuting.',
+          'Saving. Please wait a moment.',
+          'Идёт сохранение. Подождите немного.',
+        ),
+      );
+    }
     busy = true;
     if (!_disposed) notifyListeners();
     try {
@@ -342,11 +372,13 @@ class CustomerStore extends ChangeNotifier {
         next.addAll(Map<String, dynamic>.from(saved['account']));
       }
       if (_disposed || _sessionVersion != CustomerApi.sessionVersion) {
-        throw StateError('Sessiya tugagan');
+        throw StateError(
+          lt('Sessiya tugagan', 'Your session has ended', 'Сессия завершена'),
+        );
       }
       if (api != null) await CustomerApi.rememberAccount(_account(next));
       if (!await (await preferences()).setString(_cacheKey, jsonEncode(next))) {
-        throw StateError('Saqlanmadi');
+        throw StateError(lt('Saqlanmadi', 'Not saved', 'Не сохранено'));
       }
       _data = next;
     } finally {
@@ -361,7 +393,13 @@ class CustomerStore extends ChangeNotifier {
   });
   Future<void> saveItem(String key, CJson value) async {
     if (['messages', 'support'].contains(key) && api == null) {
-      throw StateError('Xabar yuborish uchun hisobingizga kiring.');
+      throw StateError(
+        lt(
+          'Xabar yuborish uchun hisobingizga kiring.',
+          'Sign in to send a message.',
+          'Войдите в аккаунт, чтобы отправить сообщение.',
+        ),
+      );
     }
     if (key == 'messages' && api != null) {
       final result = await api!.request('POST', '/messages', {
@@ -499,7 +537,13 @@ class CustomerStore extends ChangeNotifier {
   /// Every order change answers with the customer's whole order list.
   Future<CJson> _order(String path, CJson body) async {
     if (api == null) {
-      throw StateError('Buyurtma berish uchun hisobingizga kiring.');
+      throw StateError(
+        lt(
+          'Buyurtma berish uchun hisobingizga kiring.',
+          'Sign in to make a booking.',
+          'Войдите в аккаунт, чтобы оформить заказ.',
+        ),
+      );
     }
     final result = await api!.request('POST', path, body);
     if (_disposed) return result;

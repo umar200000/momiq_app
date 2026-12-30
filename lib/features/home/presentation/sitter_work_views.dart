@@ -488,7 +488,15 @@ class SitterOrderCard extends StatelessWidget {
           Icons.calendar_today_outlined,
           '${shortDate(booking['from'])} — ${shortDate(booking['to'])}',
         ),
-        cText('${priceText(bookingTotal(booking))} so‘m', size: 18, bold: true),
+        cText(
+          lt(
+            '${priceText(bookingTotal(booking))} so‘m',
+            '${priceText(bookingTotal(booking))} UZS',
+            '${priceText(bookingTotal(booking))} сум',
+          ),
+          size: 18,
+          bold: true,
+        ),
         SitterOrderActions(store: store, booking: booking),
       ],
     ),
@@ -722,7 +730,11 @@ class SitterOrderDetail extends StatelessWidget {
                     cRow(Icons.notes_outlined, '${pet['notes']}'),
                   if (b['petPassports']?[pet['id']] != null) ...[
                     const SizedBox(height: 10),
-                    cText('Hayvon pasporti', bold: true, size: 13),
+                    cText(
+                      lt('Hayvon pasporti', 'Pet passport', 'Паспорт питомца'),
+                      bold: true,
+                      size: 13,
+                    ),
                     const SizedBox(height: 8),
                     CustomerPassportPhoto(photo: b['petPassports'][pet['id']]),
                   ],
@@ -734,11 +746,19 @@ class SitterOrderDetail extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 cText(
-                  '${priceText(b['price'])} so‘m × ${bookingPets(b).length} hayvon / kun',
+                  lt(
+                    '${priceText(b['price'])} so‘m × ${bookingPets(b).length} hayvon / kun',
+                    '${priceText(b['price'])} UZS × ${bookingPets(b).length} pets / day',
+                    '${priceText(b['price'])} сум × ${bookingPets(b).length} пит. / день',
+                  ),
                 ),
                 const SizedBox(height: 8),
                 cText(
-                  'Jami ${priceText(bookingTotal(b))} so‘m',
+                  lt(
+                    'Jami ${priceText(bookingTotal(b))} so‘m',
+                    'Total ${priceText(bookingTotal(b))} UZS',
+                    'Итого ${priceText(bookingTotal(b))} сум',
+                  ),
                   size: 22,
                   bold: true,
                 ),

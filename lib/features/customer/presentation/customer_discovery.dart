@@ -32,7 +32,7 @@ class SitterCard extends StatelessWidget {
                   cRating(customerReviewSummary(store, sitter)),
                   cText(
                     sitter['distance'] is num
-                        ? '${(sitter['distance'] as num).toStringAsFixed(1)} km'
+                        ? '${(sitter['distance'] as num).toStringAsFixed(1)} ${lt('km', 'km', 'км')}'
                         : 'Masofa aniqlanmagan',
                     size: 12,
                   ),
@@ -40,7 +40,7 @@ class SitterCard extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: 'Saqlash',
+              tooltip: ct('Saqlash'),
               onPressed: store.busy
                   ? null
                   : () => cAction(context, () => store.favorite(sitter['id'])),
@@ -64,7 +64,11 @@ class SitterCard extends StatelessWidget {
           (sitter['pets'] as List).map((v) => ct(v as String)).join(' · '),
         ),
         CustomerAvailability(store: store, sitter: sitter),
-        cText('${priceText(sitter['price'])} so‘m / kun', size: 18, bold: true),
+        cText(
+          '${priceText(sitter['price'])} ${lt('so‘m / kun', 'UZS / day', 'сум / день')}',
+          size: 18,
+          bold: true,
+        ),
       ],
     ),
     onTap: () => cPush(context, SitterDetailPage(store: store, sitter: sitter)),
@@ -259,7 +263,14 @@ class _CustomerFilterPageState extends State<CustomerFilterPage> {
       const SizedBox(height: 24),
       cField(_min, 'Minimal narx (so‘m)', number: true),
       cField(_max, 'Maksimal narx (so‘m)', number: true),
-      cText('Masofa: ${_distance.round()} km', bold: true),
+      cText(
+        lt(
+          'Masofa: ${_distance.round()} km',
+          'Distance: ${_distance.round()} km',
+          'Расстояние: ${_distance.round()} км',
+        ),
+        bold: true,
+      ),
       Slider(
         value: _distance,
         min: 1,
@@ -345,7 +356,7 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           cText(
-            '${priceText(sitter['price'])} so‘m / kun',
+            '${priceText(sitter['price'])} ${lt('so‘m / kun', 'UZS / day', 'сум / день')}',
             bold: true,
             size: 18,
           ),
@@ -389,7 +400,14 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
                     cText(sitter['name'], size: 20, bold: true),
                     cRating(customerReviewSummary(store, sitter)),
                     if (sitter['years'] is num)
-                      cText('${sitter['years']} yillik tajriba', size: 13),
+                      cText(
+                        lt(
+                          '${sitter['years']} yillik tajriba',
+                          'Experience: ${sitter['years']} yr',
+                          'Опыт (лет): ${sitter['years']}',
+                        ),
+                        size: 13,
+                      ),
                   ],
                 ),
               ),
@@ -411,7 +429,12 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
                 Icons.home_outlined,
                 ct(customerServices[sitter['service']]),
               ),
-              cRow(Icons.pets_outlined, (sitter['pets'] as List).join(' · ')),
+              cRow(
+                Icons.pets_outlined,
+                (sitter['pets'] as List)
+                    .map((v) => ct(v as String))
+                    .join(' · '),
+              ),
               CustomerAvailability(store: store, sitter: sitter, detail: true),
             ],
           ),

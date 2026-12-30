@@ -128,9 +128,13 @@ class _SitterHomePageState extends State<SitterHomePage>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Ma’lumotlarni tozalab bo‘lmadi. Qayta urinib ko‘ring.',
+              t(
+                'Ma’lumotlarni tozalab bo‘lmadi. Qayta urinib ko‘ring.',
+                'Could not clear your data. Please retry.',
+                'Не удалось очистить данные. Повторите.',
+              ),
             ),
           ),
         );

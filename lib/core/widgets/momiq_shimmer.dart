@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../localization/app_language.dart';
+
 /// Reusable skeleton; reduced-motion users receive the same static structure.
 class MomiqShimmer extends StatefulWidget {
   const MomiqShimmer({super.key, required this.child});
@@ -67,7 +69,7 @@ class CustomerHomeSkeleton extends StatelessWidget {
   );
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Ma’lumotlar yuklanmoqda',
+    label: lt('Ma’lumotlar yuklanmoqda', 'Loading', 'Данные загружаются'),
     liveRegion: true,
     child: MomiqShimmer(
       child: Column(
