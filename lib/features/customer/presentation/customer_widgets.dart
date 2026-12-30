@@ -161,19 +161,19 @@ Widget cButton(
   ),
 );
 
-/// Taking the pet is green and handing it back is terracotta, everywhere an
-/// order shows which of the two comes next.
-const stageReceive = Color(0xFF2F8F5B);
-const stageReturn = Color(0xFFA8503C);
+/// Taking the pet is the app's gold and handing it back its dark brown,
+/// everywhere an order shows which of the two comes next.
+const stageReceive = listingGold;
+const stageReturn = AppColors.brown;
 
 /// The colour of an order's status: an accepted order waits for the pet to be
 /// taken, an active one for it to be handed back.
 Color bookingStageColor(Object? status) => switch (status) {
   'accepted' => stageReceive,
   'active' => stageReturn,
-  'completed' => const Color(0xFF6B5A4B),
-  'cancelled' => const Color(0xFF9A8F86),
-  _ => listingGold,
+  'completed' => const Color(0xFF557146),
+  'cancelled' => const Color(0xFFA34C37),
+  _ => const Color(0xFF9C8B78),
 };
 
 /// The status of an order as a coloured pill.

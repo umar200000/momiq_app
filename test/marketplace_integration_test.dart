@@ -103,7 +103,8 @@ void main() {
       expect(bookingSitterName(store.list('bookings').single), 'Sinov Enaga');
       await store.refreshSitters();
       entry = store.sitters.firstWhere((s) => s['id'] == listing);
-      expect(store.availablePlaces(entry, from: today), 1);
+      // A request still waiting for the sitter holds no place.
+      expect(store.availablePlaces(entry, from: today), 2);
       // The chat is closed for both sides until the sitter accepts.
       expect(store.canChat(listing), isFalse);
       await expectLater(
@@ -132,6 +133,11 @@ void main() {
       expect(work.customerName(customerId), 'Sinov Mijoz');
       // An ordinary poll, as the timer runs it, must bring the news.
       await store.refreshRemote();
+      // Once agreed, the order takes its place and names the day it frees.
+      await store.refreshSitters();
+      entry = store.sitters.firstWhere((s) => s['id'] == listing);
+      expect(store.availablePlaces(entry), 1);
+      expect(store.occupancy(entry).releases.single.places, 1);
       expect(store.canChat(listing), isTrue);
       expect(store.openBooking(listing), id);
       await store.send(null, 'Salom', booking: id);

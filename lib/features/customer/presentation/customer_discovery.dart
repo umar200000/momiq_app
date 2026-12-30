@@ -407,7 +407,7 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
                 ct(customerServices[sitter['service']]),
               ),
               cRow(Icons.pets_outlined, (sitter['pets'] as List).join(' · ')),
-              CustomerAvailability(store: store, sitter: sitter),
+              CustomerAvailability(store: store, sitter: sitter, detail: true),
             ],
           ),
         ),

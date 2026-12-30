@@ -332,6 +332,11 @@ String _canceller(Object? who) => switch (who) {
     'Cancelled by support',
     'Отменила поддержка',
   ),
+  'expired' => lt(
+    'Enaga javob bermadi',
+    'The sitter did not answer',
+    'Няня не ответила',
+  ),
   _ => lt('Mijoz bekor qildi', 'Cancelled by the client', 'Отменил клиент'),
 };
 
@@ -363,7 +368,13 @@ class OrderClosureNote extends StatelessWidget {
           if (closed != null) cText(stepTime(closed['time']), size: 12),
           const SizedBox(height: 6),
           cText(
-            '${(cancelled ? booking['cancelReason'] : closed?['note']) ?? ''}',
+            booking['cancelledBy'] == 'expired'
+                ? lt(
+                    'Enaga so‘rovga o‘z vaqtida javob bermadi, shuning uchun u avtomatik bekor qilindi.',
+                    'The sitter did not answer in time, so the request was cancelled automatically.',
+                    'Няня не ответила вовремя, поэтому заявка отменена автоматически.',
+                  )
+                : '${(cancelled ? booking['cancelReason'] : closed?['note']) ?? ''}',
             size: 14,
           ),
         ],

@@ -14,6 +14,7 @@ import '../../../../core/widgets/animal_art.dart';
 import 'dart:typed_data';
 import '../../data/sitter_work_store.dart';
 import '../sitter_work_views.dart';
+import '../sitter_home_cards.dart';
 import 'package:flutter/material.dart';
 import 'package:momiq_app/core/widgets/momiq_empty_state.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -292,6 +293,9 @@ class _SitterHomePageState extends State<SitterHomePage>
         'Забота с любовью, счастливые питомцы',
       ),
     ),
+    // Pets to hand back today come first, then how full the sitter is.
+    SitterHandoverReminder(store: _work),
+    SitterPlacesCard(store: _work),
     if (!_quiet) ...[
       pair(
         stat(

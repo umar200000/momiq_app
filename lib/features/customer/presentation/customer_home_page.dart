@@ -15,6 +15,7 @@ import 'customer_widgets.dart';
 import 'customer_discovery.dart';
 import 'customer_bookings.dart';
 import 'customer_account.dart';
+import 'order_reminders.dart';
 
 class CustomerHomePage extends StatefulWidget {
   const CustomerHomePage({super.key, this.store, this.locationService});
@@ -391,6 +392,8 @@ class _CustomerHomePageState extends State<CustomerHomePage>
         ),
       ],
     ),
+    // The pets to collect today, above everything else.
+    CustomerPickupReminder(store: _store),
     cCard(
       Row(
         children: [

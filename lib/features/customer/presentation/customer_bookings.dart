@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'customer_widgets.dart';
 import 'booking_steps.dart';
 import 'order_support.dart';
+import 'order_reminders.dart';
 import 'customer_account.dart';
 import '../data/customer_api.dart';
 
@@ -245,6 +246,10 @@ class CustomerBookingDetail extends StatelessWidget {
             ),
           BookingSteps(booking: b, load: () => store.bookingDetail(id)),
           OrderClosureNote(booking: b),
+          // The sitter declined or never answered: offer someone else.
+          if (b['status'] == 'cancelled' &&
+              ['sitter', 'expired'].contains(b['cancelledBy']))
+            OtherSitters(store: store, booking: b),
           if (store.chatOpen(id) || store.thread(booking: id).isNotEmpty)
             cButton(
               // An ended chat stays with its order, to be read.

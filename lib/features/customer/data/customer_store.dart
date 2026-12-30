@@ -3,6 +3,7 @@ import 'dart:async';
 import 'customer_api.dart';
 import 'customer_feed_repository.dart';
 import 'dart:convert';
+import 'occupancy.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -389,23 +390,46 @@ class CustomerStore extends ChangeNotifier {
     });
   }
 
-  /// Availability is based on supplied data only.
-  int availablePlaces(CJson sitter, {DateTime? from, DateTime? to}) {
-    final capacity = sitterCapacity(sitter);
-    final start = calendarDate(from ?? DateTime.now());
-    final end = calendarDate(to ?? from ?? DateTime.now());
-    // The server lists every client's open orders; offline only our own are known.
+  /// The agreed orders that hold a place at this sitter's. The server lists
+  /// every client's; offline only our own are known.
+  List<CJson> _held(CJson sitter) {
     final busy = sitter['busy'];
-    final orders = busy is List
+    return busy is List
         ? busy.map((b) => CJson.from(b as Map)).toList()
         : list('bookings')
               .where(
                 (b) =>
                     b['sitter'] == sitter['id'] &&
                     b['sample'] != true &&
-                    ['pending', 'accepted', 'active'].contains(b['status']),
+                    ['accepted', 'active'].contains(b['status']),
+              )
+              .map(
+                (b) => <String, dynamic>{
+                  'from': b['from'],
+                  'to': b['to'],
+                  'pets': bookingPets(b).length,
+                },
               )
               .toList();
+  }
+
+  /// How full the sitter is with no dates in mind: every agreed order counts,
+  /// those starting later too, with the days places come free.
+  Occupancy occupancy(CJson sitter) => occupancyOf(
+    capacity: sitterCapacity(sitter),
+    held: _held(sitter),
+    oneClient: sitter['service'] != 0,
+    base: sitter['occupied'] as int? ?? 0,
+  );
+
+  /// Free places on the given days; with no days, the sitter's free places
+  /// counting every agreed order ([occupancy]).
+  int availablePlaces(CJson sitter, {DateTime? from, DateTime? to}) {
+    if (from == null && to == null) return occupancy(sitter).free;
+    final capacity = sitterCapacity(sitter);
+    final start = calendarDate(from ?? DateTime.now());
+    final end = calendarDate(to ?? from ?? DateTime.now());
+    final orders = _held(sitter);
     var peak = 0;
     for (
       var day = start;
@@ -430,8 +454,14 @@ class CustomerStore extends ChangeNotifier {
   }
 
   // Earliest selectable date; does not promise availability.
-  DateTime firstAvailableDate(CJson sitter, {DateTime? after}) =>
-      calendarDate(after ?? DateTime.now());
+  DateTime firstAvailableDate(CJson sitter, {DateTime? after}) {
+    final start = calendarDate(after ?? DateTime.now());
+    for (var i = 0; i < 366; i++) {
+      final day = DateTime(start.year, start.month, start.day + i);
+      if (availablePlaces(sitter, from: day) > 0) return day;
+    }
+    return start;
+  }
 
   Future<String> book({
     required String sitterId,
