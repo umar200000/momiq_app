@@ -3,6 +3,8 @@ import '../../listings/data/listing_store.dart';
 import 'package:flutter/painting.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:convert';
+import '../../../core/data/photo_store.dart';
+import '../../../core/localization/app_language.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -118,6 +120,7 @@ class CustomerApi {
         }
       }
     }
+    await PhotoStore.instance.clear();
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
       final directory = await getApplicationSupportDirectory();
       final videos = Directory('${directory.path}/care_videos');
@@ -147,12 +150,16 @@ class CustomerApi {
           .openUrl(method, Uri.parse('$baseUrl$path'))
           .timeout(const Duration(seconds: 8));
       req.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      // Photos come as references and are fetched apart ([PhotoStore]).
+      req.headers.set('X-Momiq-Photos', 'refs');
       if (token.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
       if (body != null) {
         req.headers.contentType = ContentType.json;
-        final bytes = utf8.encode(jsonEncode(body));
+        final bytes = utf8.encode(
+          jsonEncode(PhotoStore.instance.outline(body)),
+        );
         req.contentLength = bytes.length;
         req.add(bytes);
       }
@@ -164,21 +171,48 @@ class CustomerApi {
       final data = Map<String, dynamic>.from(jsonDecode(text));
       if (response.statusCode >= 400) {
         throw CustomerApiException(
-          data['error'] ?? 'Server xatosi',
+          data['error'] ??
+              lt('Server xatosi', 'Server error', 'Ошибка сервера'),
           response.statusCode,
         );
       }
-      return data;
+      try {
+        return await PhotoStore.instance.resolve(data, baseUrl);
+      } on CustomerApiException {
+        rethrow;
+      } catch (_) {
+        throw CustomerApiException(
+          lt(
+            'Rasmlar yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.',
+            'The photos did not load. Check your connection and try again.',
+            'Фото не загрузились. Проверьте интернет и попробуйте снова.',
+          ),
+        );
+      }
     } on SocketException {
       throw CustomerApiException(
-        'Backendga ulanib bo‘lmadi. Internet ulanishini tekshiring.',
+        lt(
+          'Serverga ulanib bo‘lmadi. Internet ulanishini tekshiring.',
+          'Could not reach the server. Check your internet connection.',
+          'Не удалось подключиться к серверу. Проверьте интернет.',
+        ),
       );
     } on HttpException {
       throw CustomerApiException(
-        'Server bilan aloqa uzildi. Qayta urinib ko‘ring.',
+        lt(
+          'Server bilan aloqa uzildi. Qayta urinib ko‘ring.',
+          'The connection to the server was lost. Try again.',
+          'Связь с сервером прервалась. Попробуйте ещё раз.',
+        ),
       );
     } on TimeoutException {
-      throw CustomerApiException('Server javob bermadi. Qayta urinib ko‘ring.');
+      throw CustomerApiException(
+        lt(
+          'Server javob bermadi. Qayta urinib ko‘ring.',
+          'The server did not answer. Try again.',
+          'Сервер не ответил. Попробуйте ещё раз.',
+        ),
+      );
     } finally {
       client.close(force: true);
     }

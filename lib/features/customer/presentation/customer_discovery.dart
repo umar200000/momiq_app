@@ -312,8 +312,13 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
   @override
   void initState() {
     super.initState();
-    store.loadSitter(widget.sitter['id']).catchError((_) {});
+    store.loadSitter(widget.sitter['id']).catchError((_) {}).whenComplete(() {
+      if (mounted) setState(() => _full = true);
+    });
   }
+
+  // Until the whole gallery and the reviews arrive, their shapes are shown.
+  bool _full = false;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -412,7 +417,10 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
           ),
         ),
         if (sitter['service'] != 1) ...[
-          CustomerHomePhotos(sitter: sitter),
+          if (_full)
+            CustomerHomePhotos(sitter: sitter)
+          else
+            const SkeletonGallery(key: ValueKey('galleryShimmer')),
           const SizedBox(height: 16),
           if (sitter['location'] is Map)
             CareLocationPreview(
@@ -424,7 +432,14 @@ class _SitterDetailPageState extends State<SitterDetailPage> {
             ),
           const SizedBox(height: 16),
         ],
-        CustomerReviewsSection(store: store, sitter: sitter),
+        if (_full)
+          CustomerReviewsSection(store: store, sitter: sitter)
+        else
+          const SkeletonList(
+            key: ValueKey('reviewsShimmer'),
+            count: 2,
+            picture: false,
+          ),
       ],
     ),
   );

@@ -15,6 +15,14 @@ class AppLanguage extends InheritedNotifier<ValueNotifier<String>> {
   }
 }
 
+/// The text in the language the app is set to.
+String lt(String uz, String en, String ru) =>
+    switch (AppLanguage.current.value) {
+      'en' => en,
+      'ru' => ru,
+      _ => uz,
+    };
+
 extension Translation on BuildContext {
   String tr(String text) {
     dependOnInheritedWidgetOfExactType<AppLanguage>();

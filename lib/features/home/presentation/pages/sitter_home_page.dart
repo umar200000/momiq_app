@@ -17,6 +17,7 @@ import '../sitter_work_views.dart';
 import '../sitter_home_cards.dart';
 import 'package:flutter/material.dart';
 import 'package:momiq_app/core/widgets/momiq_empty_state.dart';
+import 'package:momiq_app/core/widgets/momiq_skeleton.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../core/localization/app_language.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -75,6 +76,10 @@ class _SitterHomePageState extends State<SitterHomePage>
   List<Map<String, dynamic>> _orders(String status) =>
       _work.bookings.where((b) => b['status'] == status).toList();
   bool get _quiet => _open.isEmpty;
+
+  /// The first answer from the server is still on its way.
+  bool get _starting =>
+      !_work.loaded && _work.bookings.isEmpty && _work.error == null;
 
   /// Requests to answer, then accepted orders and pets in care.
   List<Map<String, dynamic>> get _open => [
@@ -296,7 +301,9 @@ class _SitterHomePageState extends State<SitterHomePage>
     // Pets to hand back today come first, then how full the sitter is.
     SitterHandoverReminder(store: _work),
     SitterPlacesCard(store: _work),
-    if (!_quiet) ...[
+    if (_starting)
+      const SkeletonList(key: ValueKey('sitterHomeShimmer'))
+    else if (!_quiet) ...[
       pair(
         stat(
           '${_orders('pending').length}',
@@ -329,7 +336,9 @@ class _SitterHomePageState extends State<SitterHomePage>
     const SizedBox.shrink(),
   ];
   List<Widget> orders() => [
-    if (_work.bookings.isNotEmpty)
+    if (_starting)
+      const SkeletonList(key: ValueKey('sitterOrdersShimmer'), count: 4)
+    else if (_work.bookings.isNotEmpty)
       SitterOrdersView(store: _work)
     else
       MomiqEmptyState(
@@ -348,7 +357,9 @@ class _SitterHomePageState extends State<SitterHomePage>
       ),
   ];
   List<Widget> chats() => [
-    if (_work.threads.isNotEmpty)
+    if (_starting)
+      const SkeletonList(key: ValueKey('sitterChatsShimmer'), count: 4)
+    else if (_work.threads.isNotEmpty)
       SitterChatsView(store: _work)
     else
       MomiqEmptyState(

@@ -1,3 +1,4 @@
+import 'package:momiq_app/core/widgets/momiq_skeleton.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/momiq_empty_state.dart';
@@ -127,10 +128,7 @@ class _ListingsPanelState extends State<ListingsPanel> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.all(40),
-        child: Center(child: CircularProgressIndicator()),
-      );
+      return const SkeletonList(key: ValueKey('listingsShimmer'));
     }
     if (_failed) {
       return serviceSurface(

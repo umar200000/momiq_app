@@ -4,12 +4,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../onboarding/presentation/widgets/onboarding_shell.dart';
 import '../data/listing_store.dart';
 
-String lt(String uz, String en, String ru) =>
-    switch (AppLanguage.current.value) {
-      'en' => en,
-      'ru' => ru,
-      _ => uz,
-    };
+export '../../../core/localization/app_language.dart' show lt;
+
 String serviceTitle(ServiceType type) => switch (type) {
   ServiceType.boarding => lt(
     'O‘z uyimda qarash',

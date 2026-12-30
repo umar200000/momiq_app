@@ -63,16 +63,29 @@ class SupportCard extends StatefulWidget {
 
 class _SupportCardState extends State<SupportCard> {
   String _telegram = '';
+  bool _asking = true;
   @override
   void initState() {
     super.initState();
     SupportContact.load().then((value) {
-      if (mounted) setState(() => _telegram = value);
+      if (mounted) {
+        setState(() {
+          _telegram = value;
+          _asking = false;
+        });
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_asking) {
+      return const SkeletonList(
+        key: ValueKey('supportShimmer'),
+        count: 1,
+        picture: false,
+      );
+    }
     if (_telegram.isEmpty) return const SizedBox.shrink();
     return cCard(
       Column(

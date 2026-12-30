@@ -1,3 +1,4 @@
+import 'package:momiq_app/core/widgets/momiq_skeleton.dart';
 import 'package:momiq_app/core/widgets/button_progress.dart';
 import '../../customer/data/customer_api.dart';
 import '../../customer/presentation/order_support.dart';
@@ -509,7 +510,7 @@ class _SitterProfilePageState extends State<SitterProfilePage> {
       backgroundColor: listingBackground,
       appBar: AppBar(backgroundColor: listingBackground, title: Text(title)),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const SkeletonForm(key: ValueKey('profileShimmer'))
           : SafeArea(
               child: Form(
                 key: _form,
