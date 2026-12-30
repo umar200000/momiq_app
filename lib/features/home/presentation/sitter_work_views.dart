@@ -1,3 +1,4 @@
+import '../../customer/presentation/order_contact.dart';
 import 'package:momiq_app/core/widgets/photo_bytes.dart';
 import 'dart:convert';
 
@@ -688,15 +689,14 @@ class SitterOrderDetail extends StatelessWidget {
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          cText(sitterClientName(b), bold: true),
-                          if ('${client['phone'] ?? ''}'.isNotEmpty)
-                            SelectableText('+${client['phone']}'),
-                        ],
+                        children: [cText(sitterClientName(b), bold: true)],
                       ),
                     ),
                   ],
                 ),
+                // The number comes only while the order is under way.
+                if ('${client['phone'] ?? ''}'.isNotEmpty)
+                  OrderPhone(phone: '${client['phone']}'),
                 if (store.canChat(id))
                   cButton(
                     lt('Mijozga yozish', 'Message client', 'Написать клиенту'),

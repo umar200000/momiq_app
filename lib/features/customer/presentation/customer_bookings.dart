@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'customer_widgets.dart';
 import 'booking_steps.dart';
 import 'order_support.dart';
+import 'order_contact.dart';
 import 'order_reminders.dart';
 import 'customer_account.dart';
 import '../data/customer_api.dart';
@@ -244,6 +245,7 @@ class CustomerBookingDetail extends StatelessWidget {
               cRow(Icons.checklist_outlined, 'Bugungi parvarish'),
               onTap: () => cPush(context, CustomerCareReport(booking: b)),
             ),
+          OrderSitterCard(booking: b),
           BookingSteps(booking: b, load: () => store.bookingDetail(id)),
           OrderClosureNote(booking: b),
           // The sitter declined or never answered: offer someone else.

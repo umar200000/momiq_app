@@ -4,6 +4,7 @@ import 'package:momiq_app/core/localization/app_language.dart';
 import 'package:momiq_app/features/customer/data/customer_store.dart';
 import 'package:momiq_app/features/customer/presentation/customer_bookings.dart';
 import 'package:momiq_app/features/customer/presentation/customer_home_page.dart';
+import 'package:momiq_app/features/customer/presentation/order_contact.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'feed_fixture.dart';
@@ -195,6 +196,36 @@ void main() {
     await open(t, CustomerBookingDetail(store: s, id: 'B1'));
     expect(find.byKey(const ValueKey('reviewFromDetail')), findsOneWidget);
     expect(find.byKey(const ValueKey('myReview')), findsNothing);
+  });
+
+  testWidgets('the sitter can be called only while the order is under way', (
+    t,
+  ) async {
+    final dialled = <Uri>[];
+    dialOverride = (uri) async {
+      dialled.add(uri);
+      return true;
+    };
+    addTearDown(() => dialOverride = null);
+    // The server sends the number for an accepted or active order only.
+    final s = await store([
+      {..._order('B1', 'active'), 'sitterPhone': '998901112233'},
+      _order('B2', 'pending'),
+      _order('B3', 'completed'),
+    ]);
+    await open(t, CustomerBookingDetail(store: s, id: 'B1'));
+    expect(find.byKey(const ValueKey('orderSitter')), findsOneWidget);
+    expect(find.text('+998901112233'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('callPhone')));
+    await t.pump();
+    expect(dialled.single.toString(), 'tel:+998901112233');
+    for (final id in ['B2', 'B3']) {
+      await open(t, CustomerBookingDetail(store: s, id: id));
+      // The sitter is named, but there is no number and nothing to call.
+      expect(find.byKey(const ValueKey('orderSitter')), findsOneWidget);
+      expect(find.byKey(const ValueKey('callPhone')), findsNothing);
+      expect(find.textContaining('+998'), findsNothing);
+    }
   });
 
   testWidgets('a given review is shown and cannot be changed', (t) async {
